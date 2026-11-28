@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.1.1] — 2026-11-28
+
+- The licence files say where the Refmods half comes from: a fork of g3n3rativ3's MiniMaxH3Mod-for-WanGP, used
+  under its MIT terms, including the Influence code adapted from it in 1.1.
+
 ## [1.1.0] — 2026-11-28
 
 - **Influence**, per mod: how closely the model follows a mod, much like a LoRA's weight. 100 (the default) is the

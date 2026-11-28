@@ -34,3 +34,13 @@ SOFTWARE.
 All other files in this plugin (storage.py, patches.py, plugin.py, and this
 LICENSE file's plugin-specific wrapper text) are original code written for
 Wan2GP's plugin API and are provided under the same MIT terms above.
+
+-------------------------------------------------------------------------------
+
+Refmods Studio: this folder is a fork of g3n3rativ3's MiniMaxH3Mod-for-WanGP
+(https://github.com/g3n3rativ3/MiniMaxH3Mod-for-WanGP), whose author provides
+its storage.py, patches.py and plugin.py under the MIT terms above; the text
+above is that plugin's LICENSE. That includes the Influence code in patches.py
+(Refmods Studio 1.1), adapted from that plugin's November 2026 release.
+Changes and additions since the fork (c) 2026 JedsDeadBaby, under the same MIT
+terms.

@@ -20,6 +20,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-The refmods/ folder keeps its own terms and attribution in refmods/LICENSE,
-including the MIT licence of Luisa's ComfyUI-MiniMaxH3Mod, which refmods/core.py
-is ported from.
+The refmods/ folder keeps its own terms and attribution in refmods/LICENSE:
+it is a fork of g3n3rativ3's MiniMaxH3Mod-for-WanGP (MIT terms), including the
+Influence code adapted from it, and refmods/core.py is ported from Luisa's
+ComfyUI-MiniMaxH3Mod (MIT License).
