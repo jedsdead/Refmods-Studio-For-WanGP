@@ -53,7 +53,7 @@
     $("view-packs").querySelector(".packs").classList.toggle("nopicker", !p);
     $("pPicker").hidden = !p;
     if (!p) { box.innerHTML = `<div class="empty-detail">Pick a pack, or make a new one.</div>`; return; }
-    const head = `<div class="mhead cap"><span></span><span></span><span>Mod</span><span>Role</span><span>Strength</span><span>Send as</span><span>Sound</span><span>On</span><span></span></div>`;
+    const head = `<div class="mhead cap"><span></span><span></span><span>Mod</span><span>Role</span><span>Strength</span><span title="How closely the model follows the mod, like a LoRA's weight: 100 is fully">Influence</span><span>Send as</span><span>Sound</span><span>On</span><span></span></div>`;
     const rows = p.members.map((m, i) => {
       const it = item(m.mod);
       const multi = it && it.kind === "image" && /^\d+ pictures$/.test(it.length);
@@ -65,6 +65,7 @@
           <div class="sub">${it ? esc([it.kind === "image" ? "pictures" : it.kind, it.length].join(" · ")) : "not in your mods folder"}</div></div>
         <select class="mRole">${S.roles.map((r) => `<option value="${esc(r)}"${r === (m.role || "generic") ? " selected" : ""}>${esc(RS.label(r))}</option>`).join("")}</select>
         <input type="number" class="mStr" min="0" max="2" step="0.05" value="${m.strength != null ? m.strength : 1}" title="0 to 2; above 1 sharpens past what was stored">
+        ${it && it.kind === "audio" ? `<span class="muted small">—</span>` : `<input type="number" class="mInf" min="0" max="100" step="5" value="${m.influence_pct != null ? m.influence_pct : 100}" title="How closely the model follows this mod, much like a LoRA's weight: 100 is fully, lower is looser">`}
         ${multi ? `<select class="mSend">${SEND_AS.map(([v, l]) => `<option value="${v}"${v === sendAs ? " selected" : ""}>${l}</option>`).join("")}</select>` : `<span class="muted small">—</span>`}
         ${it && it.has_audio && it.kind !== "audio" ? `<label class="inline"><input type="checkbox" class="mSnd"${m.use_audio === false ? "" : " checked"}> on</label>` : `<span class="muted small">—</span>`}
         <label class="onsw" title="Off keeps it in the pack but leaves it out when the pack is added"><input type="checkbox" class="mOn"${m.on === false ? "" : " checked"}></label>
@@ -102,6 +103,11 @@
       const i = +el.dataset.i, m = p.members[i];
       el.querySelector(".mRole").addEventListener("change", (e) => { m.role = e.target.value; touch(); });
       el.querySelector(".mStr").addEventListener("change", (e) => { m.strength = Math.max(0, Math.min(2, +e.target.value || 0)); e.target.value = m.strength; touch(); });
+      if (el.querySelector(".mInf")) el.querySelector(".mInf").addEventListener("change", (e) => {
+        const v = Math.round(Math.max(0, Math.min(100, e.target.value === "" ? 100 : +e.target.value)));
+        if (v >= 100) delete m.influence_pct; else m.influence_pct = v;
+        e.target.value = v; touch();
+      });
       if (el.querySelector(".mSend")) el.querySelector(".mSend").addEventListener("change", (e) => {
         m.as_video = e.target.value === "video"; if (e.target.value === "sheet") m.send_as = "sheet"; else delete m.send_as; touch(); });
       if (el.querySelector(".mSnd")) el.querySelector(".mSnd").addEventListener("change", (e) => { m.use_audio = e.target.checked; touch(); });

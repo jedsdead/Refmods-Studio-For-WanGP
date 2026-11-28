@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.1.0] — 2026-11-28
+
+- **Influence**, per mod: how closely the model follows a mod, much like a LoRA's weight. 100 (the default) is the
+  model's normal behaviour; lower is looser. A motion mod can be followed loosely instead of just blurred, and
+  several mods can be blended. Strength still changes how much detail a mod carries.
+  - It uses the noise level H3 was trained with: a reference's condition rows are built at a lower timestep and the
+    model is told the same, the way WanGP's own end-image strength works. When the references can't be lined up
+    with certainty (remake mode, an unusual mix), it falls back to the default and says so in the console.
+  - Picture and video mods, including contact sheets, mods sent as one video, copies, video mods past the two
+    native slots, both phases of a two-phase run and the FL2VA route. Not audio: H3 has no per-reference noise
+    level for sound.
+  - Idea and method from g3n3rativ3's MiniMaxH3Mod-for-WanGP, written for this plugin's references. The value is
+    saved as `influence_pct`, the same key the original uses.
+- **On**, per row in the panel: untick it to leave a mod out without clearing its row.
+- Packs keep each member's Influence (Packs page and Save as pack), and **Include switched-off mods** now loads
+  switched-off members with On unticked, so they can be turned on in the panel.
+
 ## [1.0.5] — 2026-11-28
 
 - **Shrunk mods are kept on disk.** When a mod is re-encoded smaller to fit a generation, the result is saved in

@@ -58,6 +58,13 @@ any mods in the Refmods panel. The **Prompt Builder** subtab reads them:
 The builder reads the Generator page each time you open the Refmods Studio tab, so load your references and arm your mods first.
 **Check the prompt box** checks whatever is in the Generator page's prompt box.
 
+## The Refmods panel
+
+On the Generator page, the **Refmods: MiniMax H3** panel arms mods for the next generation, one row per mod.
+**Strength** changes how much detail a mod carries (above 1 sharpens). **Influence** changes how closely the model
+follows it, much like a LoRA's weight: 100 is fully, lower is looser, so a motion mod can be followed loosely or
+several mods blended. It works on picture and video mods. Untick **On** to leave a mod out without clearing its row.
+
 ## Packs
 
 A pack is a set of mods, each with a role: identity, clothing, reference sheet, pose and motion, background, style
@@ -101,7 +108,7 @@ creating, decoding, strength previews, encoder frames and soundtracks.
 
   ![The Create page](docs/images/create.png)
 
-- **Packs** edits packs: their mods, each one's role, strength (up to 2), how it's sent, its sound, and an **On**
+- **Packs** edits packs: their mods, each one's role, strength (up to 2), influence, how it's sent, its sound, and an **On**
   switch that keeps a mod in the pack but leaves it out when the pack is added.
 - **Setup** checks that Refmods is hooked into the chosen model, shows the mods Showrunner, Deepy and API tasks
   get, and says where everything is kept.
@@ -145,7 +152,8 @@ WanGP. It applies straight away, and the browser remembers it.
 - **Luisa** ([ComfyUI-MiniMaxH3Mod](https://github.com/Luisacaotica/ComfyUI-MiniMaxH3Mod)): the RefMod idea and
   file format. `refmods/core.py` is a close port of its `core.py` (MIT License, (c) 2026 Luisa/luisacaotica).
 - **g3n3rativ3** ([MiniMaxH3Mod-for-WanGP](https://github.com/g3n3rativ3/MiniMaxH3Mod-for-WanGP)): the Wan2GP port
-  the Refmods half is built on. See [`docs/refmods.md`](docs/refmods.md) for what came from its later releases.
+  the Refmods half is built on, and the Influence control (1.1). See [`docs/refmods.md`](docs/refmods.md) for what
+  came from its later releases.
 - **Adudeguyman** ([ComfyUI-Fantastic-MiniMaxH3-PromptBuilder](https://github.com/Adudeguyman/ComfyUI-Fantastic-MiniMaxH3-PromptBuilder)):
   the ideas for coloured tag chips, the prompt library and the scratchpad, built here in this plugin's own way.
 - **ComfyUI** ([comfyanonymous/ComfyUI](https://github.com/comfyanonymous/ComfyUI)): the Flux 2 latent-to-RGB factors

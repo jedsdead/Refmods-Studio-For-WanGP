@@ -176,7 +176,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .6); }
 .peditor { padding: 12px 14px 18px; display: flex; flex-direction: column; gap: 10px; }
 .peditor > * { flex-shrink: 0; }
 .members { display: flex; flex-direction: column; gap: 4px; }
-.member, .mhead { display: grid; grid-template-columns: 18px 54px minmax(0, 1fr) 128px 70px 112px 64px 40px 52px; gap: 6px; align-items: center; }
+.member, .mhead { display: grid; grid-template-columns: 18px 54px minmax(0, 1fr) 128px 70px 70px 112px 64px 40px 52px; gap: 6px; align-items: center; }
 .member { background: var(--bg); border: 1px solid var(--line2); border-radius: 6px; padding: 4px 6px; }
 .mhead { padding: 0 7px; }
 .member.off > :not(.onsw):not(.tools) { opacity: .45; }

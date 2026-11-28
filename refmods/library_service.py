@@ -526,7 +526,7 @@ def upload_path(token):
 # -- packs ---------------------------------------------------------------------------------
 
 PACK_FIELDS = ("mod", "role", "strength", "on", "as_video", "send_as", "use_audio", "label", "audio_label",
-               "parts", "sheet")
+               "parts", "sheet", "influence_pct")
 CHARACTER_FIELDS = ("kind", "name", "gender", "age", "ethnicity", "height", "build", "hairstyle", "haircolor",
                     "eyecolor", "clothing", "details", "accent")
 
@@ -552,6 +552,13 @@ def _clean_member(m):
     if send_as == "sheet":
         m["send_as"] = "sheet"
     m["use_audio"] = m.get("use_audio", True) is not False
+    try:   # 1.1: Influence, 0..100; 100 (the model's default) isn't stored
+        influence = round(max(0.0, min(100.0, float(m.get("influence_pct", 100)))))
+    except (TypeError, ValueError):
+        influence = 100
+    m.pop("influence_pct", None)
+    if influence < 100:
+        m["influence_pct"] = influence
     if m.get("on", True) is not False:
         m.pop("on", None)
     else:

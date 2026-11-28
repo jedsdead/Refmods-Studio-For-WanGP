@@ -167,7 +167,7 @@ def _armed_row_indexes(row_vals, n_rows) -> list:
             strength = float(row_vals[index * ROW_WIDTH + 1])
         except (TypeError, ValueError):
             continue
-        if name and name != NONE_CHOICE and strength > 0:
+        if name and name != NONE_CHOICE and strength > 0 and row_vals[index * ROW_WIDTH + 7] is not False:
             armed.append(index)
     return armed
 
@@ -320,8 +320,10 @@ def _source_file_count(meta, which):
 
 
 # Fork panel. Values per picker row: mod, strength, "Send as one video",
-# "Include audio", prompt label, soundtrack's prompt label.
-ROW_WIDTH = 6
+# "Include audio", prompt label, soundtrack's prompt label, then (1.1) Influence
+# (0..100, 100 = the model's default) and On (a mod switched off stays in its row).
+ROW_WIDTH = 8
+INFLUENCE_DEFAULT = 100
 # Panel-wide controls after the mod rows: picture mode, N, video mode, N,
 # fit to output, mods in phase 2, shrink method, video mods on sliding windows,
 # mods in phase 1 (fork.30, last so older saved orders still line up).
@@ -356,7 +358,7 @@ def _pending_row(key, name):
 
 
 def _row_restore_updates(row, kind):
-    """The six row widgets set to a saved row (see _rows_payload)."""
+    """The row widgets set to a saved row (see _rows_payload)."""
     name = row["mod"]
     meta = _row_meta(name, 1.0)
     multi = (kind == "image" and bool(meta) and _is_picture_mod(meta)
@@ -373,13 +375,24 @@ def _row_restore_updates(row, kind):
             gr.update(visible=has_audio, value=use_audio),
             gr.update(visible=True, choices=_label_choices("video" if as_video else kind),
                       value=_label_number(row.get("label")) or AUTO_LABEL),
-            gr.update(visible=has_audio and use_audio, value=_label_number(row.get("audio_label")) or AUTO_LABEL)]
+            gr.update(visible=has_audio and use_audio, value=_label_number(row.get("audio_label")) or AUTO_LABEL),
+            gr.update(value=_influence_pct(row.get("influence_pct"))),
+            gr.update(value=row.get("on", True) is not False)]
+
+
+def _influence_pct(value):
+    """A row's Influence (0..100); anything unreadable is the default, 100 (off)."""
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return INFLUENCE_DEFAULT
+    return max(0, min(INFLUENCE_DEFAULT, round(value))) if value == value else INFLUENCE_DEFAULT
 
 
 def _row_boxes_update(name, kind="image", key=None):
     pending = _pending_row(key, name) if key is not None else None
     if pending is not None:
-        return tuple(_row_restore_updates(pending, kind)[2:])
+        return tuple(_row_restore_updates(pending, kind)[2:6])
     """The per-row options after a row's mod changes, starting fresh for the
     newly picked mod (nothing chosen for the previous mod carries over).
 
@@ -474,7 +487,8 @@ def _cleared_row_updates():
     """gr.update()s returning one picker row to empty."""
     return [gr.update(value=NONE_CHOICE), gr.update(value=1.0),
             gr.update(value="pictures", visible=False), gr.update(value=True, visible=False),
-            gr.update(value=AUTO_LABEL, visible=False), gr.update(value=AUTO_LABEL, visible=False)]
+            gr.update(value=AUTO_LABEL, visible=False), gr.update(value=AUTO_LABEL, visible=False),
+            gr.update(value=INFLUENCE_DEFAULT), gr.update(value=True)]
 
 
 def _label_number(value):
@@ -491,7 +505,7 @@ SEND_AS_SHORT = [("pictures", "pictures"), ("one video", "video"), ("contact she
 
 # Refmods Studio: the compact panel's columns (heading, scale, min width).
 ROW_COLUMNS = (("Mod", 4, 160), ("Strength", 1, 76), ("Label", 1, 110), ("Send as", 1, 130),
-               ("Sound", 1, 74), ("Soundtrack", 1, 120))
+               ("Sound", 1, 74), ("Soundtrack", 1, 120), ("Influence", 1, 76), ("On", 0, 44))
 
 PANEL_CSS = """<style>
 .rs-panel .rs-row { gap: 6px !important; align-items: center; flex-wrap: nowrap !important; }
@@ -517,15 +531,18 @@ def _send_as(value) -> str:
     return "video" if value is True else "pictures"
 
 
-def _rows_payload(values):
+def _rows_payload(values, keep_off=False):
     """The selection payload's "rows" from the pickers' flat values
-    (ROW_WIDTH per row): one entry per row with a mod and strength > 0."""
+    (ROW_WIDTH per row): one entry per row with a mod and strength > 0.
+    A row switched off is left out, or kept with "on": False (keep_off, for packs)."""
     rows = []
     for i in range(0, len(values) - ROW_WIDTH + 1, ROW_WIDTH):
-        name, strength, as_video, use_audio, label, audio_label = values[i:i + ROW_WIDTH]
+        name, strength, as_video, use_audio, label, audio_label, influence, on = values[i:i + ROW_WIDTH]
         try:
             strength = float(strength)
         except (TypeError, ValueError):
+            continue
+        if on is False and not keep_off:
             continue
         if name and name != NONE_CHOICE and strength > 0:
             send_as = _send_as(as_video)
@@ -537,6 +554,10 @@ def _rows_payload(values):
                 row["label"] = _label_number(label)
             if use_audio and _label_number(audio_label):
                 row["audio_label"] = _label_number(audio_label)
+            if _influence_pct(influence) < INFLUENCE_DEFAULT:
+                row["influence_pct"] = _influence_pct(influence)
+            if on is False:
+                row["on"] = False
             rows.append(row)
     return rows
 
@@ -548,6 +569,8 @@ def _normalize_rows(rows):
     out = []
     for row in rows or []:
         row = tuple(row)
+        if len(row) > 7 and row[7] is False:
+            continue   # switched off: not sent, so not counted or labelled
         out.append((row[0], row[1],
                     _send_as(row[2]) if len(row) > 2 else "pictures",
                     bool(row[3]) if len(row) > 3 else True,
@@ -1186,7 +1209,7 @@ class MiniMaxH3RefModsPlugin(WAN2GPPlugin):
             name = str(name or "").strip()
             if not name:
                 return "Type a name for the pack first.", gr.update()
-            rows = _rows_payload(row_vals)
+            rows = _rows_payload(row_vals, keep_off=True)
             if not rows:
                 return "Nothing is armed, so there is nothing to save.", gr.update()
             old = storage.read_pack(name) or {}
@@ -1248,13 +1271,14 @@ class MiniMaxH3RefModsPlugin(WAN2GPPlugin):
                 members = [dict(m) for m in pack.get("members") or []
                            if m.get("mod") and (include_off or m.get("on", True) is not False)]
                 for m in members:
-                    m.pop("on", None)
+                    if m.get("on", True) is not False:
+                        m.pop("on", None)   # an included switched-off member loads with On unticked
                 missing = [m["mod"] for m in members if not os.path.isfile(storage.mod_path(m["mod"]) + ".safetensors")]
                 members = [m for m in members if m["mod"] not in missing]
                 if not members:
                     return [state, f"⚠️ None of the pack's mods are in your mods folder ({', '.join(missing)})."] + \
                         [gr.update()] * (len(load_outputs) - 1)
-                current = [] if replace else _rows_payload(row_vals)
+                current = [] if replace else _rows_payload(row_vals, keep_off=True)
                 have = {row["mod"] for row in current}
                 rows = current + [m for m in members if m["mod"] not in have]
                 payload = {"rows": rows}
@@ -1427,6 +1451,10 @@ class MiniMaxH3RefModsPlugin(WAN2GPPlugin):
         # are simply empty, and the order returned is unchanged: image rows,
         # then video rows, then audio rows, each a (dropdown, strength,
         # send-as-one-video) triple.
+        gr.Markdown("*Strength changes how much detail a mod carries. **Influence** changes how closely the "
+                    "model follows it, much like a LoRA's weight: 100 is fully, lower is looser (a motion mod "
+                    "followed loosely, or several mods blended). Untick **On** to leave a mod out without "
+                    "clearing its row.*")
         mod_rows = []
         kind_ui_all, shown_all = {}, {}   # fork.34
         counts = (IMAGE_ROWS, VIDEO_ROWS, AUDIO_ROWS)
@@ -1440,7 +1468,7 @@ class MiniMaxH3RefModsPlugin(WAN2GPPlugin):
             # Each control sits in a fixed column so a hidden one (Send as on a
             # single picture, Sound on a mod without one) keeps its space and
             # the columns stay lined up.
-            columns = [c for c in ROW_COLUMNS if kind != "audio" or c[0] in ("Mod", "Strength", "Label")]
+            columns = [c for c in ROW_COLUMNS if kind != "audio" or c[0] in ("Mod", "Strength", "Label", "On")]
             with gr.Row(elem_classes="rs-row rs-head"):
                 for heading, scale, width in columns:
                     with gr.Column(scale=scale, min_width=width):
@@ -1470,7 +1498,15 @@ class MiniMaxH3RefModsPlugin(WAN2GPPlugin):
                         audio_label_dd = gr.Dropdown(choices=_label_choices("audio"), value=AUTO_LABEL,
                                                      show_label=False, container=False,
                                                      label="Soundtrack label", visible=False)
-                kind_rows.append((mdd, strength, as_video, use_audio, label_dd, audio_label_dd))
+                    # 1.1: Influence (visual mods only; audio rows have no per-reference timestep).
+                    with gr.Column(scale=ROW_COLUMNS[6][1], min_width=ROW_COLUMNS[6][2],
+                                   visible=kind != "audio"):
+                        influence = gr.Number(value=INFLUENCE_DEFAULT, minimum=0, maximum=100, step=5,
+                                              precision=0, show_label=False, container=False,
+                                              label="Influence")
+                    with gr.Column(scale=ROW_COLUMNS[7][1], min_width=ROW_COLUMNS[7][2]):
+                        on_box = gr.Checkbox(True, show_label=False, container=False, label="On")
+                kind_rows.append((mdd, strength, as_video, use_audio, label_dd, audio_label_dd, influence, on_box))
                 kind_ui.append(row_ui)
                 mdd.change(fn=lambda name, _kind=kind, _key=(kind, i): _row_boxes_update(name, _kind, _key),
                            inputs=[mdd], outputs=[as_video, use_audio, label_dd, audio_label_dd],
