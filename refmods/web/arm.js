@@ -5,7 +5,14 @@
 (function () {
   "use strict";
   const RS = window.RS, $ = RS.$, esc = RS.esc, enc = RS.enc, api = RS.api, toast = RS.toast;
-  const S = { raw: null, mirror: null, rows: [], packs: [], items: [], byName: {}, packList: [],
+  // 1.2.2: the page arms MiniMax H3 mods (the Refmods: MiniMax H3 panel) or Flux mods (the Refmods: Flux panel).
+  const MODELS = {
+    h3: { state: "rs-arm-state", bridge: "rs-arm-bridge", panel: "Refmods: MiniMax H3", needs: "a MiniMax H3 model" },
+    flux: { state: "rs-flux-state", bridge: "rs-flux-bridge", panel: "Refmods: Flux", needs: "a Flux 2 or Flux 3 Klein model" },
+  };
+  const urlModel = new URLSearchParams(location.search).get("model");
+  const S = { model: urlModel === "flux" ? "flux" : (!RS.compact && RS.store("refmods.armModel") === "flux" ? "flux" : "h3"), all: [],
+              raw: null, mirror: null, rows: [], packs: [], items: [], byName: {}, packList: [],
               lastEdit: 0, timer: null, open: {}, pick: null, options: false, asked: false };
   const SEND_AS = [["pictures", "separate pictures"], ["sheet", "contact sheet"], ["video", "one video"]];
   const OPTIONS = [
@@ -30,8 +37,8 @@
     return true;
   }
   function send(cmd) {
-    if (write("rs-arm-bridge", JSON.stringify(Object.assign({}, cmd, { at: Date.now() })))) return true;
-    toast("The Generator page's Refmods panel isn't on this page. Open WanGP's Generator page with a MiniMax H3 model once.", true);
+    if (write(MODELS[S.model].bridge, JSON.stringify(Object.assign({}, cmd, { at: Date.now() })))) return true;
+    toast(`The Generator page's ${MODELS[S.model].panel} panel isn't on this page. Open WanGP's Generator page with ${MODELS[S.model].needs} once.`, true);
     return false;
   }
   const cleanRows = () => S.rows.map((r) => { const o = Object.assign({}, r); delete o._key; return o; });
@@ -43,9 +50,9 @@
   function edit(fn, now) { fn(); render(); commit(now); }
 
   function poll() {
-    const b = box("rs-arm-state");
-    if (!b) { $("aSync").textContent = "Not connected: open WanGP's Generator page with a MiniMax H3 model"; return; }
-    $("aSync").textContent = RS.compact ? "" : "● In sync with the Generator page's Refmods panel";
+    const b = box(MODELS[S.model].state);
+    if (!b) { $("aSync").textContent = `Not connected: open WanGP's Generator page with ${MODELS[S.model].needs}`; return; }
+    $("aSync").textContent = RS.compact ? "" : `● In sync with the Generator page's ${MODELS[S.model].panel} panel`;
     if (!b.value) { if (!S.asked) { S.asked = true; send({ op: "refresh" }); } return; }
     if (b.value === S.raw || Date.now() - S.lastEdit < 1500) return;
     S.raw = b.value;
@@ -59,8 +66,8 @@
   async function loadItems() {
     try {
       const r = await api("mods");
-      S.items = (r.items || []).filter((i) => i.model === "h3");
-      S.byName = {}; S.items.forEach((i) => { S.byName[i.name] = i; });
+      S.all = r.items || [];
+      useItems();
     } catch (_) { /* shown as names only */ }
     try {
       const p = await api("packs");
@@ -68,6 +75,24 @@
       RS.options($("aPack"), [["", "packs"]].concat(S.packList), $("aPack").value);
     } catch (_) { /* none */ }
   }
+  function useItems() {
+    S.items = S.all.filter((i) => i.model === S.model && i.usable !== false);
+    S.byName = {}; S.items.forEach((i) => { S.byName[i.name] = i; });
+  }
+  const flux = () => S.model === "flux";
+  function setModel(model) {
+    if (model === S.model) return;
+    S.model = model; if (!RS.compact) RS.store("refmods.armModel", model);
+    S.raw = null; S.mirror = null; S.rows = []; S.packs = []; S.asked = false; S.open = {};
+    useItems(); closePicker(); syncBar(); poll(); render();
+  }
+  function syncBar() {
+    document.querySelectorAll("#aModel button").forEach((b) => b.classList.toggle("on", b.dataset.model === S.model));
+    ["aPack", "aPackAdd", "aPackReplace", "aPackName", "aSave"].forEach((id) => { const el = $(id); if (el) el.hidden = flux(); });
+  }
+  // How a label reads: <Picture 2>, <Video 1–2>, or Flux's +1 / +2–+4 (counted after the generation's own references).
+  const spanOf = (l) => l.word === "+" ? (l.first === l.last ? `+${l.first}` : `+${l.first}–+${l.last}`)
+    : l.first === l.last ? `<${l.word} ${l.first}>` : `<${l.word} ${l.first}–${l.last}>`;
   const thumb = (it) => it && it.thumb ? `api/thumb?id=${enc(it.id)}&v=${Math.round(it.mtime)}${it.custom_preview ? "c" : ""}` : "";
   const pictures = (it) => (it && it.kind === "image" ? (parseInt(it.length, 10) || 1) : 1);
   const isAudio = (it) => it && it.kind === "audio";
@@ -76,7 +101,7 @@
   // (or dragging) moves the mod there and pins every mod of that kind to its new number, so it holds.
   const SOUND = / \(soundtrack\)$/;
   function order() {
-    const g = { Picture: [], Video: [], Audio: [] };
+    const g = { Picture: [], Video: [], Audio: [], "+": [] };
     for (const l of (S.mirror && S.mirror.labels) || []) {
       const st = SOUND.test(l.mod);
       g[l.word].push({ mod: st ? l.mod.replace(SOUND, "") : l.mod, st, count: l.last - l.first + 1 });
@@ -90,11 +115,11 @@
   }
   function pin(g) {
     const labels = [];
-    for (const word of ["Picture", "Video", "Audio"]) {
+    for (const word of ["Picture", "Video", "Audio", "+"]) {
       let pos = 1;
       for (const e of g[word]) {
         const r = S.rows.find((x) => x.mod === e.mod);
-        if (r) { if (e.st) r.audio_label = pos; else r.label = pos; }
+        if (r && word !== "+") { if (e.st) r.audio_label = pos; else r.label = pos; }
         labels.push({ mod: e.st ? e.mod + " (soundtrack)" : e.mod, word, first: pos, last: pos + e.count - 1 });
         pos += e.count;
       }
@@ -107,6 +132,7 @@
     const [e] = at.list.splice(at.i, 1);
     at.list.splice(Math.max(0, Math.min(index, at.list.length)), 0, e);
     pin(at.g);
+    if (flux()) S.rows.sort((a, b) => at.list.findIndex((e) => e.mod === a.mod) - at.list.findIndex((e) => e.mod === b.mod));
     return true;
   }
   function labelSelect(row, st, key) {
@@ -127,15 +153,26 @@
     const out = [];
     for (const l of (S.mirror && S.mirror.labels) || []) {
       if (l.mod === name || l.mod === name + " (soundtrack)") {
-        const span = l.first === l.last ? `<${l.word} ${l.first}>` : `<${l.word} ${l.first}–${l.last}>`;
-        out.push([span, l.word === "Audio", l.mod !== name]);
+        out.push([spanOf(l), l.word === "Audio", l.mod !== name]);
       }
     }
     return out;
   }
 
   // ---------------------------------------------------------------- rendering
+  function fluxCard(row, i) {
+    const it = S.byName[row.mod];
+    const sub = it ? ["Flux", it.length, it.tokens ? it.tokens.toLocaleString() + " tokens" : ""].filter(Boolean).join(" · ") : "not in your Flux mods folder";
+    const chips = labelsFor(row.mod).map(([t]) => `<span class="lchip">${esc(t)}</span>`).join("");
+    return `<div class="acard" data-i="${i}" draggable="true" title="Drag onto another card to swap their places. Right-click for more.">
+      <div class="top">${thumb(it) ? `<img class="thumb" src="${thumb(it)}" alt="">` : `<span class="thumb"></span>`}
+        <div style="flex:1;min-width:0"><div class="nm" title="${esc(row.mod)}">${esc(row.mod.split("/").pop())}</div><div class="sub">${esc(sub)}</div></div></div>
+      <div class="dial"><span>Strength</span><input type="range" min="0" max="2" step="0.05" value="${row.strength}" data-k="strength" aria-label="Strength"><b>${Number(row.strength).toFixed(2)}</b></div>
+      <div class="chips">${chips}<span class="grow"></span><button class="small" data-k="remove">Remove</button></div>
+    </div>`;
+  }
   function card(row, i) {
+    if (flux()) return fluxCard(row, i);
     const it = S.byName[row.mod], on = row.on !== false, audio = isAudio(it);
     const multi = it && it.kind === "image" && pictures(it) > 1;
     const sendAs = row.send_as === "sheet" ? "sheet" : row.as_video ? "video" : "pictures";
@@ -168,7 +205,7 @@
           <label class="gi"><input type="checkbox" data-packon="${esc(pack.name)}"${allOn ? " checked" : ""} aria-label="${esc(title)} pack on"> On</label></div>`
       : `<div class="ahead"><strong>${esc(title)}</strong><span class="small muted">${esc(sub)}</span></div>`;
     return `<div class="agroup${pack ? " pack" : ""}">${head}<div class="acards">${indexes.map((i) => card(S.rows[i], i)).join("")}
-      ${pack ? "" : `<button class="aslot" data-act="pick">+ Arm a mod<br><span class="small">pick from the library</span></button>`}</div></div>`;
+      ${pack ? "" : `<button class="aslot" data-act="pick">+ Arm a mod<br><span class="small">pick from the library, or right-click</span></button>`}</div></div>`;
   }
   function render() {
     const inPack = {};
@@ -180,13 +217,14 @@
       groups.push(groupHtml(pack.name, `${pack.kind || "mixed"} pack · ${idx.length} mod${idx.length === 1 ? "" : "s"}`, idx, pack));
     }
     const loose = S.rows.map((r, i) => (r.mod in inPack ? -1 : i)).filter((i) => i >= 0);
-    groups.push(groupHtml("Individual mods", S.rows.length ? "not in a pack" : "nothing armed yet", loose, null));
+    groups.push(groupHtml(flux() ? "Flux mods" : "Individual mods", S.rows.length ? (flux() ? `up to 8 · ${S.rows.length} armed` : "not in a pack") : "nothing armed yet", loose, null));
     $("aGroups").innerHTML = groups.join("");
     renderSide();
     if (S.pick) renderPicker();
     fitFrame();
   }
   function renderSide() {
+    if (flux()) return renderFluxSide();
     const m = S.mirror || {}, c = m.counts || {};
     const labels = m.labels || [];
     const tokens = S.rows.filter((r) => r.on !== false).reduce((n, r) => n + ((S.byName[r.mod] || {}).tokens || 0), 0);
@@ -197,7 +235,7 @@
       <div class="sidebox"><div class="row"><span class="cap">Reference order</span><span class="grow"></span><button class="small" data-act="copy">Copy</button></div>
         <span class="small muted">What the model reads, in order, and the label to write. A start image or references of the generation's own come first and move these up.</span>
         ${labels.length ? labels.map((l) => { const base = l.mod.replace(/ \(soundtrack\)$/, ""), it = S.byName[base];
-          const span = l.first === l.last ? `<${l.word} ${l.first}>` : `<${l.word} ${l.first}–${l.last}>`;
+          const span = spanOf(l);
           return `<div class="aref" draggable="true" data-mod="${esc(base)}" data-st="${SOUND.test(l.mod) ? 1 : ""}" data-word="${l.word}" title="Drag to change the order">${thumb(it) ? `<img src="${thumb(it)}" alt="">` : `<span class="ph"></span>`}<div><span class="lchip${l.word === "Audio" ? " au" : ""}">${esc(span)}</span> ${esc(l.mod.split("/").pop())}</div></div>`; }).join("")
           : `<span class="small muted">Nothing armed.</span>`}</div>
       <div class="sidebox"><span class="cap">Limits</span>
@@ -209,6 +247,22 @@
         ${S.options ? OPTIONS.map(([k, label, ch]) => `<label class="fld">${esc(label)}<select data-opt="${k}">${ch.map(([v, l]) => `<option value="${v}"${String(ctl[k]) === String(v) ? " selected" : ""}>${l}</option>`).join("")}</select></label>`).join("") + `<div class="row"><button class="small primary" data-act="optsave">Apply</button><button class="small" data-act="opts">Cancel</button></div>`
           : `<span class="small muted">${esc(optText)}</span><button class="small" data-act="opts" style="align-self:flex-start">Change…</button>`}
         <label class="inline small"><input type="checkbox" data-act="share"${m.share ? " checked" : ""}> Also use for Showrunner, Deepy and API tasks</label></div>`;
+  }
+
+  function refRows(labels) {
+    return labels.length ? labels.map((l) => { const base = l.mod.replace(SOUND, ""), it = S.byName[base];
+      return `<div class="aref" draggable="true" data-mod="${esc(base)}" data-st="${SOUND.test(l.mod) ? 1 : ""}" data-word="${esc(l.word)}" title="Drag to change the order">${thumb(it) ? `<img src="${thumb(it)}" alt="">` : `<span class="ph"></span>`}<div><span class="lchip${l.word === "Audio" ? " au" : ""}">${esc(spanOf(l))}</span> ${esc(l.mod.split("/").pop())}</div></div>`; }).join("")
+      : `<span class="small muted">Nothing armed.</span>`;
+  }
+  function renderFluxSide() {
+    const m = S.mirror || {}, c = m.counts || {};
+    $("aSide").innerHTML = `
+      <div class="sidebox"><div class="row"><span class="cap">Reference order</span><span class="grow"></span><button class="small" data-act="copy">Copy</button></div>
+        <span class="small muted">Flux mods come after the generation's own references: +1 is the first reference after yours. The console logs each mod's exact label.</span>
+        ${refRows(m.labels || [])}</div>
+      <div class="sidebox"><span class="cap">Size</span>
+        <span class="small">${c.images || 0} reference picture${c.images === 1 ? "" : "s"} · ${(c.tokens || 0).toLocaleString()} tokens</span>
+        <span class="small muted">The token budget is set on the Generator page's Flux panel.</span></div>`;
   }
 
   // ---------------------------------------------------------------- the picker
@@ -227,12 +281,12 @@
         ${thumb(it) ? `<img src="${thumb(it)}" alt="">` : `<span class="ph"></span>`}<span class="t">${esc(it.leaf)}<span>${a ? "✓ Armed" : esc([it.kind, it.length].join(" · "))}</span></span></label>`; };
     const sel = [...p.sel].map((n) => S.byName[n]).filter(Boolean);
     const addTok = sel.reduce((n, it) => n + (it.tokens || 0), 0);
-    $("aPicker").innerHTML = `<header><strong>Arm mods</strong><span class="small muted">into Individual mods</span><span class="grow"></span><button class="small" data-act="pclose" aria-label="Close">✕</button></header>
+    $("aPicker").innerHTML = `<header><strong>Arm ${flux() ? "Flux " : ""}mods</strong><span class="small muted">${flux() ? "right-click one to arm it now" : "into Individual mods · right-click one to arm it now"}</span><span class="grow"></span><button class="small" data-act="pclose" aria-label="Close">✕</button></header>
       <div class="pbody">
-        <div class="seg"><button class="small${p.tab === "mods" ? " on" : ""}" data-ptab="mods">Mods</button><button class="small${p.tab === "packs" ? " on" : ""}" data-ptab="packs">Packs</button></div>
+        ${flux() ? "" : `<div class="seg"><button class="small${p.tab === "mods" ? " on" : ""}" data-ptab="mods">Mods</button><button class="small${p.tab === "packs" ? " on" : ""}" data-ptab="packs">Packs</button></div>`}
         ${p.tab === "mods" ? `
         <input type="search" id="aPickQ" placeholder="Search name, folder or description" value="${esc(p.q)}">
-        <div class="row"><div class="seg">${[["", "All"], ["image", "Image"], ["video", "Video"], ["audio", "Audio"]].map(([k, l]) => `<button class="small${p.kind === k ? " on" : ""}" data-pkind="${k}">${l}</button>`).join("")}</div>
+        <div class="row">${flux() ? "" : `<div class="seg">${[["", "All"], ["image", "Image"], ["video", "Video"], ["audio", "Audio"]].map(([k, l]) => `<button class="small${p.kind === k ? " on" : ""}" data-pkind="${k}">${l}</button>`).join("")}</div>`}
           <select class="small" id="aPickF" aria-label="Folder"><option value="">All folders</option>${folders.map((f) => `<option${f === p.folder ? " selected" : ""}>${esc(f)}</option>`).join("")}</select></div>
         ${recent.length ? `<span class="cap">Recent</span><div class="pgrid">${recent.map(pc).join("")}</div>` : ""}
         <span class="cap">${q || p.kind || p.folder ? "Found" : "All mods"} · ${list.length}</span><div class="pgrid">${list.map(pc).join("")}</div>`
@@ -252,15 +306,21 @@
   }
 
   // ---------------------------------------------------------------- arming from elsewhere (Library, drops, menus)
-  function arm(names) {
+  function arm(names, model) {
+    if (model && model !== S.model) setModel(model);
+    const b = box(MODELS[S.model].state);
+    if (!b) { send({ op: "refresh" }); return 0; }
+    if (!b.value) { send({ op: "refresh" }); toast("Connecting to the Generator page's panel… try again in a moment."); return 0; }
+    if (Date.now() - S.lastEdit >= 1500) poll();
     const add = names.filter((n) => S.byName[n] && !S.rows.some((r) => r.mod === n));
-    if (!add.length) { toast(names.length ? "Already armed." : "Only MiniMax H3 mods can be armed."); return 0; }
-    edit(() => add.forEach((n) => S.rows.push({ mod: n, strength: 1, as_video: false, use_audio: true })), true);
+    if (!add.length) { toast(names.some((n) => S.byName[n]) ? "Already armed." : "That mod can't be armed here."); return 0; }
+    if (flux() && S.rows.length + add.length > 8) { toast("The Flux panel takes up to 8 mods.", true); return 0; }
+    edit(() => add.forEach((n) => S.rows.push(flux() ? { mod: n, strength: 1 } : { mod: n, strength: 1, as_video: false, use_audio: true })), true);
     toast(`Armed ${add.length} mod${add.length === 1 ? "" : "s"}.`);
     return add.length;
   }
   function disarm(name) { const i = S.rows.findIndex((r) => r.mod === name); if (i >= 0) edit(() => S.rows.splice(i, 1), true); }
-  RS.arm = { arm, disarm, has: (name) => S.rows.some((r) => r.mod === name), connected: () => !!box("rs-arm-bridge") };
+  RS.arm = { arm, disarm, has: (name, model) => (!model || model === S.model) && S.rows.some((r) => r.mod === name), model: () => S.model };
 
   // A right-click menu: items are [label, fn] pairs, "-" for a line, or [label] for a heading.
   RS.menu = function (e, items) {
@@ -278,22 +338,24 @@
     m.innerHTML = items.filter(Boolean).map((it) => it === "-" ? `<hr>` : it.length === 1 ? `<span class="cap">${esc(it[0])}</span>`
       : `<button role="menuitem" data-n="${m._fns.push(it[1]) - 1}"${it[2] ? " disabled" : ""}>${esc(it[0])}</button>`).join("");
     m.hidden = false;
-    const w = m.offsetWidth, h = m.offsetHeight;
-    m.style.left = Math.max(4, Math.min(e.clientX, innerWidth - w - 4)) + "px";
-    m.style.top = Math.max(4, Math.min(e.clientY, innerHeight - h - 4)) + "px";
+    // Studio's page zoom scales position:fixed boxes, so work in its units.
+    const z = RS.pageZoom ? RS.pageZoom() : 1, w = m.offsetWidth, h = m.offsetHeight, W = innerWidth / z, H = innerHeight / z;
+    m.style.left = Math.max(4, Math.min(e.clientX / z, W - w - 4)) + "px";
+    m.style.top = Math.max(4, Math.min(e.clientY / z, H - h - 4)) + "px";
   };
   function addMenuItems() {
-    return [["Arm a mod…", openPicker]].concat(S.packList.length ? ["-", ["Add a pack"]] : [],
-      S.packList.map((n) => [n, () => packBridge(n, false)]));
+    return [["Arm a mod…", openPicker]].concat(!flux() && S.packList.length ? ["-", ["Add a pack"]] : [],
+      flux() ? [] : S.packList.map((n) => [n, () => packBridge(n, false)]));
   }
   function cardMenu(e, i) {
     const r = S.rows[i], at = entryOf(r.mod, false), on = r.on !== false;
+    const front = at ? (at.word === "+" ? "+1" : at.word + " 1") : "";
     RS.menu(e, [
       [r.mod.split("/").pop()],
-      at && at.i > 0 ? ["Move to the front (" + at.word + " 1)", () => edit(() => moveTo(r.mod, false, 0), true)] : null,
+      at && at.i > 0 ? ["Move to the front (" + front + ")", () => edit(() => moveTo(r.mod, false, 0), true)] : null,
       at && at.i > 0 ? ["Move earlier", () => edit(() => moveTo(r.mod, false, at.i - 1), true)] : null,
       at && at.i < at.list.length - 1 ? ["Move later", () => edit(() => moveTo(r.mod, false, at.i + 1), true)] : null,
-      [on ? "Turn off" : "Turn on", () => edit(() => { if (on) r.on = false; else delete r.on; }, true)],
+      flux() ? null : [on ? "Turn off" : "Turn on", () => edit(() => { if (on) r.on = false; else delete r.on; }, true)],
       ["Remove", () => edit(() => S.rows.splice(i, 1), true)],
       "-",
     ].concat(addMenuItems()));
@@ -412,7 +474,7 @@
       const b = e.target.closest("button"); if (!b) return;
       const act = b.dataset.act;
       if (act === "copy") {
-        const text = ((S.mirror && S.mirror.labels) || []).map((l) => `${l.first === l.last ? `<${l.word} ${l.first}>` : `<${l.word} ${l.first}>–<${l.word} ${l.last}>`} ${l.mod.split("/").pop()}`).join("\n");
+        const text = ((S.mirror && S.mirror.labels) || []).map((l) => `${l.word === "+" ? spanOf(l) : l.first === l.last ? `<${l.word} ${l.first}>` : `<${l.word} ${l.first}>–<${l.word} ${l.last}>`} ${l.mod.split("/").pop()}`).join("\n");
         try { await navigator.clipboard.writeText(text); toast("Copied the reference order."); } catch (_) { toast("Couldn't reach the clipboard.", true); }
       }
       if (act === "opts") { S.options = !S.options; renderSide(); fitFrame(); }
@@ -435,10 +497,7 @@
       if (b.dataset.padd) { packBridge(b.dataset.padd, false); closePicker(); }
       if (b.dataset.prep) { packBridge(b.dataset.prep, true); closePicker(); }
       if (b.dataset.act === "parm") {
-        const add = [...p.sel].filter((n) => !S.rows.some((r) => r.mod === n));
-        edit(() => add.forEach((n) => S.rows.push({ mod: n, strength: 1, as_video: false, use_audio: true })), true);
-        toast(`Armed ${add.length} mod${add.length === 1 ? "" : "s"}.`);
-        p.sel.clear(); renderPicker();
+        if (arm([...p.sel])) { p.sel.clear(); renderPicker(); }
       }
     });
     pk.addEventListener("change", (e) => {
@@ -451,7 +510,16 @@
     });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.pick) { closePicker(); e.preventDefault(); } });
     $("view-arm").addEventListener("contextmenu", (e) => {
-      if (e.target.closest("input, select, textarea, #aPicker")) return;
+      if (e.target.closest("select, textarea, input[type=search], input:not([type]), input[type=text]")) return;
+      const pc = e.target.closest("#aPicker .pcard");
+      if (pc) {
+        const name = pc.querySelector("[data-pick]").dataset.pick, armed = S.rows.some((r) => r.mod === name), p = S.pick;
+        RS.menu(e, [[name.split("/").pop()],
+          armed ? ["Disarm", () => { disarm(name); if (S.pick) renderPicker(); }] : ["Arm now", () => { arm([name]); if (S.pick) renderPicker(); }],
+          armed ? null : [p && p.sel.has(name) ? "Unselect" : "Select", () => { if (p.sel.has(name)) p.sel.delete(name); else p.sel.add(name); renderPicker(); }]]);
+        return;
+      }
+      if (e.target.closest("#aPicker")) return;
       const c = e.target.closest(".acard");
       if (c) cardMenu(e, +c.dataset.i);
       else RS.menu(e, addMenuItems());
@@ -468,6 +536,7 @@
     RS.armed($("aClear"), () => edit(() => { S.rows = []; }, true));
     $("aStudio").addEventListener("click", () => {
       try {
+        RS.store("refmods.armModel", S.model);
         RS.store("refmods.view", "arm");
         const d = window.parent.document;
         const tab = [...d.querySelectorAll("button[role=tab]")].find((t) => t.textContent.trim() === "Refmods Studio");
@@ -488,7 +557,10 @@
     async init() {
       wire();
       await loadItems();
-      if (RS.compact) $("aStudio").hidden = false;
+      if (RS.compact) { $("aStudio").hidden = false; $("aModel").hidden = true; }
+      $("aModel").addEventListener("click", (e) => { const b = e.target.closest("[data-model]"); if (b) setModel(b.dataset.model); });
+      syncBar();
+      if (!RS.compact) window.addEventListener("storage", (e) => { if (e.key === "refmods.armModel" && MODELS[e.newValue]) setModel(e.newValue); });
       poll();
       setInterval(poll, 700);
       if (window.ResizeObserver) new ResizeObserver(fitFrame).observe(document.getElementById("app"));

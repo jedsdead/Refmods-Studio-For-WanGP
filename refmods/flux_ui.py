@@ -6,6 +6,7 @@ tab (fork addition). The mechanism is in flux.py.
 from __future__ import annotations
 
 import json
+import time
 
 import gradio as gr
 
@@ -43,6 +44,19 @@ def _readout(rows):
         n = last
     return ("  \n".join(lines) + "  \n*+1 is the reference after your own. "
             "The console logs each mod's exact prompt label.*")
+
+
+def _mirror(rows):
+    """1.2.2: what the Arm page shows for this panel, as JSON in a hidden box (#rs-flux-state)."""
+    labels, n, tokens = [], 0, 0
+    for row in rows:
+        meta = flux.read_meta(row["mod"]) or {}
+        pictures = int(meta.get("pictures") or 1)
+        tokens += int(meta.get("tokens") or 0)
+        labels.append({"mod": row["mod"], "word": "+", "first": n + 1, "last": n + pictures})
+        n += pictures
+    return json.dumps({"rows": rows, "packs": [], "labels": labels, "counts": {"images": n, "tokens": tokens},
+                       "at": time.time()})
 
 
 def _model_choices(api_session):
@@ -85,22 +99,35 @@ def build_inline(plugin):
     get_base_mt = getattr(plugin, "get_base_model_type", None)
     with gr.Accordion("Refmods: Flux", open=False) as accordion:
         gr.Markdown("Works with **Flux 2** (Dev, Klein 4B / 9B) and **Flux 3 Klein**. "
-                    "Make mods on the **Refmods** tab (Create, Flux).")
-        with gr.Row():
-            refresh_btn = gr.Button("🔄 Refresh mod list", size="sm", scale=0)
-            clear_btn = gr.Button("Clear", size="sm", scale=0)
-        readout = gr.Markdown(_readout([]))
-        dropdowns, rows_ui, widgets = [], [], []
-        for i in range(flux.MAX_ROWS):
-            with gr.Row(visible=i == 0) as row_ui:
-                mdd = gr.Dropdown(choices=_choices(), value=NONE_CHOICE, label=f"Flux mod {i + 1}", scale=3)
-                strength = gr.Slider(0.0, 2.0, value=1.0, step=0.05, label="Strength", scale=2)
-            dropdowns.append(mdd)
-            rows_ui.append(row_ui)
-            widgets += [mdd, strength]
-        with gr.Row():
-            add_btn = gr.Button("➕ Add", size="sm", scale=0)
-            remove_btn = gr.Button("➖ Remove", size="sm", scale=0)
+                    "Make mods in **Refmods Studio** (Create, Flux).")
+        # 1.2.2: the Arm page (compact), in sync with Refmods Studio's Arm tab; the old rows are below.
+        lib = getattr(plugin, "_library_path", None)
+        arm_src = f"{lib}/?compact=1&embedded=1&model=flux#arm" if lib else ""
+        gr.HTML("<style>#rs-flux-state, #rs-flux-bridge { display: none !important; }</style>", padding=False)
+        if arm_src:
+            gr.HTML(f'<iframe src="{arm_src}" class="rs-arm-frame" title="Armed Flux RefMods" '
+                    'style="width:100%;height:360px;border:0;display:block;background:transparent"></iframe>',
+                    padding=False)
+        flux_state = gr.Textbox(value="", elem_id="rs-flux-state", show_label=False, container=False,
+                                interactive=False)
+        flux_bridge = gr.Textbox(value="", elem_id="rs-flux-bridge", show_label=False, container=False,
+                                 interactive=True)
+        with gr.Accordion("Classic controls", open=not bool(arm_src)):
+            with gr.Row():
+                refresh_btn = gr.Button("🔄 Refresh mod list", size="sm", scale=0)
+                clear_btn = gr.Button("Clear", size="sm", scale=0)
+            readout = gr.Markdown(_readout([]))
+            dropdowns, rows_ui, widgets = [], [], []
+            for i in range(flux.MAX_ROWS):
+                with gr.Row(visible=i == 0) as row_ui:
+                    mdd = gr.Dropdown(choices=_choices(), value=NONE_CHOICE, label=f"Flux mod {i + 1}", scale=3)
+                    strength = gr.Slider(0.0, 2.0, value=1.0, step=0.05, label="Strength", scale=2)
+                dropdowns.append(mdd)
+                rows_ui.append(row_ui)
+                widgets += [mdd, strength]
+            with gr.Row():
+                add_btn = gr.Button("➕ Add", size="sm", scale=0)
+                remove_btn = gr.Button("➖ Remove", size="sm", scale=0)
         shown = gr.State(1)
 
     def apply(state, *vals):
@@ -110,10 +137,40 @@ def build_inline(plugin):
                 state[flux.FLUX_STASH_KEY] = json.dumps({"rows": rows})
             else:
                 state.pop(flux.FLUX_STASH_KEY, None)
-        return state, _readout(rows)
+        return state, _readout(rows), _mirror(rows)
 
     gr.on(triggers=[w.change for w in widgets], fn=apply, inputs=[plugin.state] + widgets,
-          outputs=[plugin.state, readout], queue=False)
+          outputs=[plugin.state, readout, flux_state], queue=False)
+
+    # 1.2.2: commands from the Arm page: "set" refills the rows (their change events re-arm), "refresh" sends
+    # the current list back.
+    def bridge(raw, *vals):
+        try:
+            cmd = json.loads(raw or "{}")
+        except Exception:
+            cmd = {}
+        cmd = cmd if isinstance(cmd, dict) else {}
+        keep = [gr.update()] * (2 + len(rows_ui) + len(widgets))
+        if cmd.get("op") == "refresh":
+            return keep + [_mirror(_rows_payload(vals))]
+        if cmd.get("op") != "set" or not isinstance(cmd.get("rows"), list):
+            return keep + [gr.update()]
+        available = set(flux.list_mods())
+        rows = [r for r in cmd["rows"] if isinstance(r, dict) and r.get("mod") in available][:flux.MAX_ROWS]
+        n = max(1, len(rows))
+        values = []
+        for i in range(flux.MAX_ROWS):
+            if i < len(rows):
+                values += [gr.update(choices=_choices(), value=rows[i]["mod"]),
+                           gr.update(value=float(rows[i].get("strength", 1.0) or 0.0))]
+            else:
+                values += [gr.update(value=NONE_CHOICE), gr.update(value=1.0)]
+        clean = [{"mod": r["mod"], "strength": float(r.get("strength", 1.0) or 0.0)} for r in rows]
+        return ([_readout(clean), n] + [gr.update(visible=i < n) for i in range(flux.MAX_ROWS)] + values
+                + [_mirror(clean)])
+
+    flux_bridge.change(fn=bridge, inputs=[flux_bridge] + widgets,
+                       outputs=[readout, shown] + rows_ui + widgets + [flux_state], queue=False)
 
     def add(n):
         n = min(flux.MAX_ROWS, int(n) + 1)

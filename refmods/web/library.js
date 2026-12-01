@@ -134,12 +134,14 @@
         if (!RS.menu || !RS.arm) return;
         const it = byId(id); if (!it) return;
         const ids = S.picked.has(id) && S.picked.size > 1 ? [...S.picked] : [id];
-        const names = ids.map(byId).filter((x) => x && x.model === "h3").map((x) => x.name);
-        const armed = RS.arm.has(it.name);
+        const picked = ids.map(byId).filter(Boolean);
+        const h3 = picked.filter((x) => x.model === "h3").map((x) => x.name), fx = picked.filter((x) => x.model === "flux").map((x) => x.name);
+        const armed = RS.arm.has(it.name, it.model);
         RS.menu(e, [
           [ids.length > 1 ? `${ids.length} selected` : it.leaf],
-          ids.length > 1 ? [`Arm ${names.length} H3 mod${names.length === 1 ? "" : "s"}`, () => RS.arm.arm(names), !names.length]
-            : armed ? ["Disarm", () => RS.arm.disarm(it.name)] : ["Arm", () => RS.arm.arm([it.name]), it.model !== "h3"],
+          ids.length > 1 && h3.length ? [`Arm ${h3.length} H3 mod${h3.length === 1 ? "" : "s"}`, () => RS.arm.arm(h3, "h3")] : null,
+          ids.length > 1 && fx.length ? [`Arm ${fx.length} Flux mod${fx.length === 1 ? "" : "s"}`, () => RS.arm.arm(fx, "flux")] : null,
+          ids.length > 1 ? null : armed ? ["Disarm", () => RS.arm.disarm(it.name)] : ["Arm", () => RS.arm.arm([it.name], it.model), it.usable === false],
           ["Open", () => openMod(id)],
           ["Show armed mods", () => RS.show("arm")],
         ]);

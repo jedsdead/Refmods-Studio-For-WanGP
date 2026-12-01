@@ -65,7 +65,7 @@ On the Generator page, the **Refmods: MiniMax H3** panel arms mods for the next 
 follows it, much like a LoRA's weight: 100 is fully, lower is looser, so a motion mod can be followed loosely or
 several mods blended. It works on picture and video mods. Untick **On** to leave a mod out without clearing its row.
 
-The panel shows the **Arm page** (also a tab in Refmods Studio): armed mods as cards grouped by pack, a picker for
+The panel (and the **Refmods: Flux** panel) shows the **Arm page** (also a tab in Refmods Studio): armed mods as cards grouped by pack, a picker for
 arming more, and the reference order with the label to write for each mod. Studio and the panel always show the same
 armed mods. The older row controls are under **Classic controls**.
 

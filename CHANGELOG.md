@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.2.2] — 2026-12-01
+
+- **Flux on the Arm page.** The Generator page's **Refmods: Flux** panel shows the new compact page too (old rows
+  under **Classic controls**), and Studio's Arm tab switches between **MiniMax H3** and **Flux**. Flux cards have
+  Strength and Remove, show their +N label, and can be reordered by dragging or the right-click menu.
+- **Right-click in the picker**: right-click a mod in the "Arm a mod" library to arm it straight away (or select it).
+- Right-click menus now open in the right place when Studio's page zoom isn't 100%.
+- Library right-click arms Flux mods too, into the Flux panel.
+- Arming waits until the page has heard from the Generator page's panel, so an early click can't replace what's
+  already armed.
+
 ## [1.2.1] — 2026-12-01
 
 - **Labels on the Arm page work.** H3 numbers references by position, so the Label list now offers the places
