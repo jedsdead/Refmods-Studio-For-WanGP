@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.2.1] — 2026-12-01
+
+- **Labels on the Arm page work.** H3 numbers references by position, so the Label list now offers the places
+  that kind actually has (Picture 1, Picture 2–5…). Picking one moves the mod there and pins the mods of that kind
+  to their new numbers, so the choice holds. **Auto** unpins it.
+- **Drag and drop** in Studio: drag a card onto another to swap their places in the reference order, drag a row of
+  the reference order to move it, drag a mod from the picker onto the page, or drag Library cards onto the **Arm**
+  tab to arm them.
+- **Right-click menus**: on the Arm page (here and in the Generator page panel), a card offers Move to the front,
+  Move earlier or later, Turn off and Remove, and anywhere offers Arm a mod and the packs. In the Library,
+  right-click a card (or several selected) to arm or disarm it.
+- The Arm page's commands now go through one handler in the panel, so two never update the session at once.
+
 ## [1.2.0] — 2026-12-01
 
 - **Arm page** in Refmods Studio: the armed mods as cards, grouped by pack, with the rest under **Individual mods**.

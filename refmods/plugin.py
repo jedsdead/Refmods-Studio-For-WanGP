@@ -1465,9 +1465,6 @@ class MiniMaxH3RefModsPlugin(WAN2GPPlugin):
                 return [state] + _panel_restore_updates(json.dumps(payload), keep_controls=not isinstance(controls, dict),
                                                         source="the Arm page")
 
-            arm_bridge.change(fn=arm_set, inputs=[self.state, arm_bridge], outputs=[self.state] + load_outputs,
-                              queue=False)
-
         def arm_other(state, raw, *vals):
             cmd = arm_command(raw)
             op = cmd.get("op")
@@ -1492,8 +1489,20 @@ class MiniMaxH3RefModsPlugin(WAN2GPPlugin):
                 return out + [gr.update(), gr.update()]
             return nothing
 
-        arm_bridge.change(fn=arm_other, inputs=[self.state, arm_bridge] + widgets + [share] + keyword_boxes,
-                          outputs=[self.state, status] + keyword_boxes + [arm_state, pack_box, share], queue=False)
+        # One handler for every command, so two handlers never write the session state at once.
+        other_outputs = keyword_boxes + [arm_state, pack_box, share]
+        if parts is not None:
+            def arm_command_run(state, raw, *vals):
+                if arm_command(raw).get("op") == "set":
+                    return arm_set(state, raw) + [gr.update()] * len(other_outputs)
+                out = arm_other(state, raw, *vals)
+                return [out[0], out[1]] + [gr.update()] * (len(load_outputs) - 1) + out[2:]
+
+            arm_bridge.change(fn=arm_command_run, inputs=[self.state, arm_bridge] + widgets + [share] + keyword_boxes,
+                              outputs=[self.state] + load_outputs + other_outputs, queue=False)
+        else:
+            arm_bridge.change(fn=arm_other, inputs=[self.state, arm_bridge] + widgets + [share] + keyword_boxes,
+                              outputs=[self.state, status] + other_outputs, queue=False)
 
         if target is not None:
             get_base_mt = getattr(self, "get_base_model_type", None)

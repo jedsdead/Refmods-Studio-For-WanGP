@@ -71,6 +71,58 @@
   const thumb = (it) => it && it.thumb ? `api/thumb?id=${enc(it.id)}&v=${Math.round(it.mtime)}${it.custom_preview ? "c" : ""}` : "";
   const pictures = (it) => (it && it.kind === "image" ? (parseInt(it.length, 10) || 1) : 1);
   const isAudio = (it) => it && it.kind === "audio";
+  // ---------------------------------------------------------------- label order
+  // H3 numbers each kind's references by position, so a label is a place in that kind's order. Picking one
+  // (or dragging) moves the mod there and pins every mod of that kind to its new number, so it holds.
+  const SOUND = / \(soundtrack\)$/;
+  function order() {
+    const g = { Picture: [], Video: [], Audio: [] };
+    for (const l of (S.mirror && S.mirror.labels) || []) {
+      const st = SOUND.test(l.mod);
+      g[l.word].push({ mod: st ? l.mod.replace(SOUND, "") : l.mod, st, count: l.last - l.first + 1 });
+    }
+    return g;
+  }
+  function entryOf(mod, st) {
+    const g = order();
+    for (const word of Object.keys(g)) { const i = g[word].findIndex((e) => e.mod === mod && e.st === st); if (i >= 0) return { word, i, list: g[word], g }; }
+    return null;
+  }
+  function pin(g) {
+    const labels = [];
+    for (const word of ["Picture", "Video", "Audio"]) {
+      let pos = 1;
+      for (const e of g[word]) {
+        const r = S.rows.find((x) => x.mod === e.mod);
+        if (r) { if (e.st) r.audio_label = pos; else r.label = pos; }
+        labels.push({ mod: e.st ? e.mod + " (soundtrack)" : e.mod, word, first: pos, last: pos + e.count - 1 });
+        pos += e.count;
+      }
+    }
+    if (S.mirror) S.mirror.labels = labels;   // shown at once; the panel's own copy follows
+  }
+  function moveTo(mod, st, index) {
+    const at = entryOf(mod, st);
+    if (!at) return false;
+    const [e] = at.list.splice(at.i, 1);
+    at.list.splice(Math.max(0, Math.min(index, at.list.length)), 0, e);
+    pin(at.g);
+    return true;
+  }
+  function labelSelect(row, st, key) {
+    const at = entryOf(row.mod, st);
+    if (!at) return `<select data-k="${key}" disabled><option>${row.on === false ? "switched off" : "Auto"}</option></select>`;
+    const me = at.list[at.i], rest = at.list.filter((_, k) => k !== at.i);
+    let first = 1;
+    const opts = [];
+    for (let k = 0; k <= rest.length; k++) {
+      const span = me.count > 1 ? `${at.word} ${first}–${first + me.count - 1}` : `${at.word} ${first}`;
+      opts.push(`<option value="${k}"${k === at.i ? " selected" : ""}>${span}</option>`);
+      if (k < rest.length) first += rest[k].count;
+    }
+    const pinned = st ? row.audio_label : row.label;
+    return `<select data-k="${key}" data-st="${st ? 1 : ""}">${opts.join("")}<option value="auto">${pinned ? "Auto (unpin)" : "Auto"}</option></select>`;
+  }
   function labelsFor(name) {
     const out = [];
     for (const l of (S.mirror && S.mirror.labels) || []) {
@@ -91,8 +143,7 @@
     const sub = it ? [it.concept && it.concept !== "generic" ? RS.label(it.concept) : "", it.kind, it.length].filter(Boolean).join(" · ") : "not in your mods folder";
     const chips = labelsFor(row.mod).map(([t, au, st]) => `<span class="lchip${au ? " au" : ""}" title="${st ? "its soundtrack" : ""}">${esc(t)}${st ? " voice" : ""}</span>`).join("");
     const open = S.open[row.mod];
-    const labelMax = 12;
-    return `<div class="acard${on ? "" : " off"}" data-i="${i}">
+    return `<div class="acard${on ? "" : " off"}" data-i="${i}" draggable="true" title="Drag onto another card to swap their places in the reference order. Right-click for more.">
       <div class="top">${thumb(it) ? `<img class="thumb" src="${thumb(it)}" alt="">` : `<span class="thumb"></span>`}
         <div style="flex:1;min-width:0"><div class="nm" title="${esc(row.mod)}">${esc(row.mod.split("/").pop())}</div><div class="sub">${esc(sub)}</div></div>
         <label class="inline small"><input type="checkbox" data-k="on"${on ? " checked" : ""} aria-label="${esc(row.mod)} on"> ${on ? "On" : "Off"}</label></div>
@@ -102,9 +153,9 @@
       <div class="chips">${on ? chips : `<span class="small muted">off: kept here, not sent</span>`}<span class="grow"></span><button class="small" data-k="more">${open ? "Less ▴" : "More ▾"}</button></div>
       ${open ? `<div class="amore">
         ${multi ? `<label class="fld">Send as<select data-k="send_as">${SEND_AS.map(([v, l]) => `<option value="${v}"${v === sendAs ? " selected" : ""}>${l}</option>`).join("")}</select></label>` : ""}
-        <label class="fld">Label<select data-k="label"><option value="">Auto</option>${Array.from({ length: labelMax }, (_, n) => `<option value="${n + 1}"${row.label === n + 1 ? " selected" : ""}>${audio ? "Audio" : sendAs === "video" || (it && it.kind === "video") ? "Video" : "Picture"} ${n + 1}</option>`).join("")}</select></label>
+        <label class="fld">Label${labelSelect(row, false, "labelpos")}</label>
         ${it && it.has_audio && !audio ? `<label class="fld">Its sound<select data-k="use_audio"><option value="1"${row.use_audio !== false ? " selected" : ""}>sent</option><option value="0"${row.use_audio === false ? " selected" : ""}>left out</option></select></label>
-          <label class="fld">Sound label<select data-k="audio_label"><option value="">Auto</option>${[1, 2, 3, 4].map((n) => `<option value="${n}"${row.audio_label === n ? " selected" : ""}>Audio ${n}</option>`).join("")}</select></label>` : ""}
+          <label class="fld">Sound label${labelSelect(row, true, "labelpos")}</label>` : ""}
         <div style="grid-column:1/3"><button class="small" data-k="remove">Remove from armed</button></div></div>` : ""}
     </div>`;
   }
@@ -147,7 +198,7 @@
         <span class="small muted">What the model reads, in order, and the label to write. A start image or references of the generation's own come first and move these up.</span>
         ${labels.length ? labels.map((l) => { const base = l.mod.replace(/ \(soundtrack\)$/, ""), it = S.byName[base];
           const span = l.first === l.last ? `<${l.word} ${l.first}>` : `<${l.word} ${l.first}–${l.last}>`;
-          return `<div class="aref">${thumb(it) ? `<img src="${thumb(it)}" alt="">` : `<span class="ph"></span>`}<div><span class="lchip${l.word === "Audio" ? " au" : ""}">${esc(span)}</span> ${esc(l.mod.split("/").pop())}</div></div>`; }).join("")
+          return `<div class="aref" draggable="true" data-mod="${esc(base)}" data-st="${SOUND.test(l.mod) ? 1 : ""}" data-word="${l.word}" title="Drag to change the order">${thumb(it) ? `<img src="${thumb(it)}" alt="">` : `<span class="ph"></span>`}<div><span class="lchip${l.word === "Audio" ? " au" : ""}">${esc(span)}</span> ${esc(l.mod.split("/").pop())}</div></div>`; }).join("")
           : `<span class="small muted">Nothing armed.</span>`}</div>
       <div class="sidebox"><span class="cap">Limits</span>
         ${meter("Pictures", c.images || 0, 9, `${c.images || 0} / 9`)}
@@ -161,8 +212,8 @@
   }
 
   // ---------------------------------------------------------------- the picker
-  function openPicker() { S.pick = { tab: "mods", q: "", kind: "", folder: "", sel: new Set() }; $("aPicker").hidden = false; renderPicker(); }
-  function closePicker() { S.pick = null; $("aPicker").hidden = true; }
+  function openPicker() { S.pick = { tab: "mods", q: "", kind: "", folder: "", sel: new Set() }; $("aPicker").hidden = false; renderPicker(); fitFrame(); }
+  function closePicker() { S.pick = null; $("aPicker").hidden = true; fitFrame(); }
   function renderPicker() {
     const p = S.pick, armed = new Set(S.rows.map((r) => r.mod));
     const oldBody = $("aPicker").querySelector(".pbody"), keepTop = oldBody ? oldBody.scrollTop : 0;
@@ -172,7 +223,7 @@
     const recent = q || p.kind || p.folder ? [] : [...S.items].sort((a, b) => b.mtime - a.mtime).slice(0, 6);
     const folders = [...new Set(S.items.map((i) => i.folder).filter(Boolean))].sort();
     const pc = (it) => { const a = armed.has(it.name), on = p.sel.has(it.name);
-      return `<label class="pcard${on ? " on" : ""}${a ? " armed" : ""}"><input type="checkbox" data-pick="${esc(it.name)}"${on ? " checked" : ""}${a ? " disabled" : ""} aria-label="${esc(it.name)}">
+      return `<label class="pcard${on ? " on" : ""}${a ? " armed" : ""}"${a ? "" : ` draggable="true" data-drag="${esc(it.name)}"`}><input type="checkbox" data-pick="${esc(it.name)}"${on ? " checked" : ""}${a ? " disabled" : ""} aria-label="${esc(it.name)}">
         ${thumb(it) ? `<img src="${thumb(it)}" alt="">` : `<span class="ph"></span>`}<span class="t">${esc(it.leaf)}<span>${a ? "✓ Armed" : esc([it.kind, it.length].join(" · "))}</span></span></label>`; };
     const sel = [...p.sel].map((n) => S.byName[n]).filter(Boolean);
     const addTok = sel.reduce((n, it) => n + (it.tokens || 0), 0);
@@ -188,7 +239,7 @@
         : (S.packList.length ? S.packList.map((n) => `<div class="prow"><strong class="grow">${esc(n)}</strong><button class="small" data-padd="${esc(n)}">Add</button><button class="small" data-prep="${esc(n)}">Replace all</button></div>`).join("") : `<span class="small muted">No packs yet.</span>`)}
       </div>
       ${p.tab === "mods" ? `<footer><span class="small muted">${sel.length} selected${sel.length ? ` · +${addTok.toLocaleString()} tokens` : ""}</span><span class="grow"></span>
-        <button class="small" data-act="psel0">Clear selection</button><button class="primary" data-act="parm"${sel.length ? "" : " disabled"}>Arm ${sel.length || ""}</button></footer>` : ""}`;
+        <span class="small muted">or drag one onto the page</span><button class="small" data-act="psel0">Clear selection</button><button class="primary" data-act="parm"${sel.length ? "" : " disabled"}>Arm ${sel.length || ""}</button></footer>` : ""}`;
     const body = $("aPicker").querySelector(".pbody");
     if (body) body.scrollTop = keepTop;
   }
@@ -198,6 +249,115 @@
     }
     toast(replace ? `Replacing the armed mods with ${name}…` : `Adding ${name}…`);
     S.lastEdit = 0;
+  }
+
+  // ---------------------------------------------------------------- arming from elsewhere (Library, drops, menus)
+  function arm(names) {
+    const add = names.filter((n) => S.byName[n] && !S.rows.some((r) => r.mod === n));
+    if (!add.length) { toast(names.length ? "Already armed." : "Only MiniMax H3 mods can be armed."); return 0; }
+    edit(() => add.forEach((n) => S.rows.push({ mod: n, strength: 1, as_video: false, use_audio: true })), true);
+    toast(`Armed ${add.length} mod${add.length === 1 ? "" : "s"}.`);
+    return add.length;
+  }
+  function disarm(name) { const i = S.rows.findIndex((r) => r.mod === name); if (i >= 0) edit(() => S.rows.splice(i, 1), true); }
+  RS.arm = { arm, disarm, has: (name) => S.rows.some((r) => r.mod === name), connected: () => !!box("rs-arm-bridge") };
+
+  // A right-click menu: items are [label, fn] pairs, "-" for a line, or [label] for a heading.
+  RS.menu = function (e, items) {
+    e.preventDefault();
+    let m = document.getElementById("rsMenu");
+    if (!m) {
+      m = document.createElement("div"); m.id = "rsMenu"; m.className = "ctxmenu"; m.setAttribute("role", "menu");
+      document.body.appendChild(m);
+      const close = () => { m.hidden = true; };
+      document.addEventListener("click", close); document.addEventListener("scroll", close, true);
+      window.addEventListener("blur", close); document.addEventListener("keydown", (k) => { if (k.key === "Escape") close(); });
+      m.addEventListener("click", (k) => { const b = k.target.closest("button"); if (b && m._fns[b.dataset.n]) m._fns[b.dataset.n](); });
+    }
+    m._fns = [];
+    m.innerHTML = items.filter(Boolean).map((it) => it === "-" ? `<hr>` : it.length === 1 ? `<span class="cap">${esc(it[0])}</span>`
+      : `<button role="menuitem" data-n="${m._fns.push(it[1]) - 1}"${it[2] ? " disabled" : ""}>${esc(it[0])}</button>`).join("");
+    m.hidden = false;
+    const w = m.offsetWidth, h = m.offsetHeight;
+    m.style.left = Math.max(4, Math.min(e.clientX, innerWidth - w - 4)) + "px";
+    m.style.top = Math.max(4, Math.min(e.clientY, innerHeight - h - 4)) + "px";
+  };
+  function addMenuItems() {
+    return [["Arm a mod…", openPicker]].concat(S.packList.length ? ["-", ["Add a pack"]] : [],
+      S.packList.map((n) => [n, () => packBridge(n, false)]));
+  }
+  function cardMenu(e, i) {
+    const r = S.rows[i], at = entryOf(r.mod, false), on = r.on !== false;
+    RS.menu(e, [
+      [r.mod.split("/").pop()],
+      at && at.i > 0 ? ["Move to the front (" + at.word + " 1)", () => edit(() => moveTo(r.mod, false, 0), true)] : null,
+      at && at.i > 0 ? ["Move earlier", () => edit(() => moveTo(r.mod, false, at.i - 1), true)] : null,
+      at && at.i < at.list.length - 1 ? ["Move later", () => edit(() => moveTo(r.mod, false, at.i + 1), true)] : null,
+      [on ? "Turn off" : "Turn on", () => edit(() => { if (on) r.on = false; else delete r.on; }, true)],
+      ["Remove", () => edit(() => S.rows.splice(i, 1), true)],
+      "-",
+    ].concat(addMenuItems()));
+  }
+  // Drag and drop: a card onto a card swaps their places in the reference order (and on the page); a row of the
+  // reference order onto another moves it there; a mod from the picker, or from the Library onto the Arm tab, arms it.
+  function swapOrder(i, j) {
+    const a = S.rows[i], b = S.rows[j];
+    const ea = entryOf(a.mod, false), eb = entryOf(b.mod, false);
+    if (ea && eb && ea.word === eb.word) {
+      [ea.list[ea.i], ea.list[eb.i]] = [ea.list[eb.i], ea.list[ea.i]];
+      pin(ea.g);
+    } else if (ea && eb) toast(`Only mods of one kind share an order: ${ea.word} and ${eb.word} labels are counted separately.`);
+    S.rows[i] = b; S.rows[j] = a;
+  }
+  function wireDrag() {
+    let from = null, downOn = null;
+    const view = $("view-arm");
+    view.addEventListener("mousedown", (e) => { downOn = e.target; }, true);
+    view.addEventListener("dragstart", (e) => {
+      if (downOn && downOn.closest("input[type=range], select, button, input[type=search]")) { e.preventDefault(); return; }
+      const c = e.target.closest(".acard"), ref = e.target.closest(".aref"), pc = e.target.closest("[data-drag]");
+      if (c) from = { card: +c.dataset.i };
+      else if (ref) from = { ref: ref.dataset.mod, st: !!ref.dataset.st, word: ref.dataset.word };
+      else if (pc) from = { pick: pc.dataset.drag };
+      else return;
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/x-rs-arm", "1");
+      (c || ref || pc).classList.add("dragging");
+    });
+    view.addEventListener("dragend", () => { from = null; view.querySelectorAll(".dragging,.dropon").forEach((x) => x.classList.remove("dragging", "dropon")); });
+    const target = (e) => {
+      if (!from) return null;
+      if (from.card != null) return e.target.closest(".acard");
+      if (from.ref) { const t = e.target.closest(".aref"); return t && t.dataset.word === from.word ? t : null; }
+      if (from.pick) return e.target.closest("#aGroups");
+      return null;
+    };
+    view.addEventListener("dragover", (e) => {
+      const t = target(e);
+      view.querySelectorAll(".dropon").forEach((x) => { if (x !== t) x.classList.remove("dropon"); });
+      if (t) { e.preventDefault(); t.classList.add("dropon"); }
+    });
+    view.addEventListener("drop", (e) => {
+      const t = target(e); if (!t) return;
+      e.preventDefault();
+      if (from.card != null) { const j = +t.dataset.i; if (j !== from.card) edit(() => swapOrder(from.card, j), true); }
+      else if (from.ref) { const to = entryOf(t.dataset.mod, !!t.dataset.st); if (to) edit(() => moveTo(from.ref, from.st, to.i), true); }
+      else if (from.pick) { arm([from.pick]); if (S.pick) renderPicker(); }
+    });
+    // Library cards dropped on the Arm tab button
+    const tab = document.querySelector('[data-view="arm"]');
+    if (tab) {
+      tab.addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes("text/plain")) { e.preventDefault(); tab.classList.add("dropon"); } });
+      tab.addEventListener("dragleave", () => tab.classList.remove("dropon"));
+      tab.addEventListener("drop", (e) => {
+        tab.classList.remove("dropon");
+        let ids = [];
+        try { ids = JSON.parse(e.dataTransfer.getData("text/plain")); } catch (_) { return; }
+        if (!Array.isArray(ids)) return;
+        e.preventDefault();
+        arm(ids.filter((id) => String(id).startsWith("h3:")).map((id) => String(id).slice(3)));
+      });
+    }
   }
 
   // ---------------------------------------------------------------- events
@@ -233,10 +393,13 @@
         else if (k === "strength") r.strength = +t.value;
         else if (k === "influence_pct") { if (+t.value >= 100) delete r.influence_pct; else r.influence_pct = +t.value; }
         else if (k === "send_as") { r.as_video = t.value === "video"; if (t.value === "sheet") r.send_as = "sheet"; else delete r.send_as; delete r.label; }
-        else if (k === "label") { if (t.value) r.label = +t.value; else delete r.label; }
+        else if (k === "labelpos") {
+          const st = !!t.dataset.st;
+          if (t.value === "auto") { if (st) delete r.audio_label; else delete r.label; }
+          else moveTo(r.mod, st, +t.value);
+        }
         else if (k === "use_audio") { r.use_audio = t.value === "1"; if (!r.use_audio) delete r.audio_label; }
-        else if (k === "audio_label") { if (t.value) r.audio_label = +t.value; else delete r.audio_label; }
-      }, k === "on");
+      }, k === "on" || k === "labelpos");
     });
     groups.addEventListener("click", (e) => {
       const b = e.target.closest("button"); if (!b) return;
@@ -287,6 +450,13 @@
       if (e.target.id === "aPickQ") { S.pick.q = e.target.value; const pos = e.target.selectionStart; renderPicker(); const q = $("aPickQ"); q.focus(); q.setSelectionRange(pos, pos); }
     });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.pick) { closePicker(); e.preventDefault(); } });
+    $("view-arm").addEventListener("contextmenu", (e) => {
+      if (e.target.closest("input, select, textarea, #aPicker")) return;
+      const c = e.target.closest(".acard");
+      if (c) cardMenu(e, +c.dataset.i);
+      else RS.menu(e, addMenuItems());
+    });
+    wireDrag();
     $("aAdd").addEventListener("click", openPicker);
     $("aPackAdd").addEventListener("click", () => { const n = $("aPack").value; if (n) packBridge(n, false); else toast("Pick a pack first."); });
     $("aPackReplace").addEventListener("click", () => { const n = $("aPack").value; if (n) packBridge(n, true); else toast("Pick a pack first."); });
@@ -311,7 +481,7 @@
   // In the Generator page's panel the page is as tall as its content, so WanGP's own page scrolls, not this one.
   function fitFrame() {
     if (!RS.compact) return;
-    try { const f = window.frameElement; if (f) f.style.height = Math.max(160, document.getElementById("app").scrollHeight + 8) + "px"; } catch (_) { /* on its own */ }
+    try { const f = window.frameElement; if (f) f.style.height = Math.max(S.pick ? 640 : 160, document.getElementById("app").scrollHeight + 8) + "px"; } catch (_) { /* on its own */ }
   }
 
   RS.views.arm = {

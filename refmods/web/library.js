@@ -129,6 +129,21 @@
         if (e.ctrlKey || e.metaKey || e.shiftKey || S.picked.size) { e.preventDefault(); togglePick(id, e.shiftKey); return; }
         openMod(id);
       });
+      // 1.2: right-click a card to arm it (or take it off) on the Generator page.
+      card.addEventListener("contextmenu", (e) => {
+        if (!RS.menu || !RS.arm) return;
+        const it = byId(id); if (!it) return;
+        const ids = S.picked.has(id) && S.picked.size > 1 ? [...S.picked] : [id];
+        const names = ids.map(byId).filter((x) => x && x.model === "h3").map((x) => x.name);
+        const armed = RS.arm.has(it.name);
+        RS.menu(e, [
+          [ids.length > 1 ? `${ids.length} selected` : it.leaf],
+          ids.length > 1 ? [`Arm ${names.length} H3 mod${names.length === 1 ? "" : "s"}`, () => RS.arm.arm(names), !names.length]
+            : armed ? ["Disarm", () => RS.arm.disarm(it.name)] : ["Arm", () => RS.arm.arm([it.name]), it.model !== "h3"],
+          ["Open", () => openMod(id)],
+          ["Show armed mods", () => RS.show("arm")],
+        ]);
+      });
       card.addEventListener("dragstart", (e) => {
         const ids = S.picked.has(id) ? [...S.picked] : [id];
         e.dataTransfer.setData("text/plain", JSON.stringify(ids)); e.dataTransfer.effectAllowed = "move";

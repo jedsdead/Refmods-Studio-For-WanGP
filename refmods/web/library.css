@@ -285,3 +285,18 @@ body.compact .armside { max-width: none; flex: 1 1 100%; position: static; flex-
 body.compact .armside .sidebox { flex: 1 1 240px; }
 body.compact .acards { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
 body.compact .armpick { position: fixed; inset: 4px; width: auto; max-height: none; }
+
+/* 1.2: right-click menu, drag and drop on the Arm page */
+.ctxmenu { position: fixed; z-index: 60; background: var(--panel); border: 1px solid var(--line2); border-radius: 8px; padding: 4px; display: flex; flex-direction: column; min-width: 200px; max-width: 320px; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+.ctxmenu[hidden] { display: none; }
+.ctxmenu button { border: 0; background: none; text-align: left; padding: 6px 9px; border-radius: 5px; font-size: 13px; }
+.ctxmenu button:hover:not(:disabled) { background: var(--panel2); }
+.ctxmenu button:disabled { opacity: .45; }
+.ctxmenu .cap { padding: 5px 9px 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctxmenu hr { border: 0; border-top: 1px solid var(--line); margin: 3px 2px; }
+.acard[draggable], .aref[draggable] { cursor: grab; }
+.acard input, .acard select, .acard button { cursor: auto; }
+.dragging { opacity: .45; }
+.acard.dropon, .aref.dropon { outline: 2px dashed var(--accent); outline-offset: 2px; }
+#aGroups.dropon { outline: 2px dashed var(--accent); outline-offset: 4px; border-radius: 10px; }
+[data-view="arm"].dropon { outline: 2px dashed var(--accent); border-radius: 6px; }
