@@ -65,10 +65,24 @@ On the Generator page, the **Refmods: MiniMax H3** panel arms mods for the next 
 follows it, much like a LoRA's weight: 100 is fully, lower is looser, so a motion mod can be followed loosely or
 several mods blended. It works on picture and video mods. Untick **On** to leave a mod out without clearing its row.
 
-The panel (and the **Refmods: Flux** panel) shows the **Arm page** (also a tab in Refmods Studio): armed mods as cards grouped by pack, a picker for
-arming more, and the reference order with the label to write for each mod. Studio and the panel always show the same
-armed mods. The older row controls are under **Classic controls**; **Settings** chooses whether the panels show the
-new controls, the classic ones or both.
+The panel (and the **Refmods: Flux** panel) shows the **Arm page**, the same page as the **Arm** tab in Refmods
+Studio: armed mods as cards grouped by pack, a picker for arming more, and the reference order with the label to write
+for each mod. Studio and the panels always show the same armed mods.
+
+![The Arm page in the Generator page's Refmods panel](docs/images/arm-panel.png)
+
+- **+ Arm a mod** (or right-click anywhere) opens the picker: search, filters and recent mods. Tick several and
+  **Arm**, or right-click one to arm it straight away.
+- **Label** offers the places that kind actually has (Picture 1, Picture 2–5…) and moves the mod there. Dragging a
+  card onto another swaps their places; right-click a card to move it, turn it off or remove it.
+- In Studio, drag Library cards onto the **Arm** tab, or right-click one in the Library, to arm it. The Arm tab
+  switches between **MiniMax H3** and **Flux**.
+- The older row controls are under **Classic controls**. **Settings → Generator page panels** chooses whether the
+  panels show the new controls, the classic ones or both.
+
+![The Arm tab in Refmods Studio](docs/images/arm.png)
+
+![Arming mods from the picker](docs/images/arm-picker.png)
 
 ## Packs
 
