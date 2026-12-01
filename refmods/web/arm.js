@@ -533,6 +533,17 @@
       if (!n) { toast("Type a name for the pack first.", true); $("aPackName").focus(); return; }
       if (send({ op: "save_pack", name: n })) { toast(`Saving the armed mods as ${n}…`); setTimeout(loadItems, 1500); }
     });
+    $("aRefresh").addEventListener("click", async () => {
+      const b = $("aRefresh"); b.disabled = true;
+      await loadItems();
+      S.raw = null; S.lastEdit = 0;
+      if (box(MODELS[S.model].state)) send({ op: "refresh" });
+      render(); if (S.pick) renderPicker();
+      b.disabled = false;
+      toast(`Mod list refreshed: ${S.items.length} ${flux() ? "Flux" : "H3"} mod${S.items.length === 1 ? "" : "s"}.`);
+    });
+    // Coming back to the page (another tab, Create, the Library) picks up new mods quietly.
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) loadItems().then(() => { render(); if (S.pick) renderPicker(); }); });
     RS.armed($("aClear"), () => edit(() => { S.rows = []; }, true));
     $("aStudio").addEventListener("click", () => {
       try {

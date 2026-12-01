@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.5.1] — 2026-12-01
+
+- **↻ Refresh** on the Arm page (Studio and the Generator page panels): reloads the mod list and packs, so mods made
+  or renamed since the page opened can be armed. Coming back to the page also picks them up on its own.
+
 ## [1.5.0] — 2026-12-01
 
 - **Arm page** in Refmods Studio, for **MiniMax H3** and **Flux** mods: the armed mods as cards, grouped by pack,
