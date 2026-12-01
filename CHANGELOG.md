@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.2.0] — 2026-12-01
+
+- **Arm page** in Refmods Studio: the armed mods as cards, grouped by pack, with the rest under **Individual mods**.
+  Each card has On, Strength, Influence and its label chips; **More** holds how it's sent, its label, its sound and
+  Remove. A pack's header has its own Influence (it scales its members') and an On switch for the whole pack.
+  - **+ Arm a mod** opens a picker: search, kind and folder filters, recent mods, tick several and **Arm**. Packs
+    can be added or swapped in from the same bar.
+  - The side shows the reference order with each label to write (and Copy), the picture, video and audio limits,
+    the mods' tokens, the panel's options and the Showrunner/Deepy/API switch.
+- **The Generator page panel shows the same page**, compact, at the top of the Refmods section, and both stay in
+  sync: arm in Studio and it's armed in the panel, and the other way round. The old controls are still there under
+  **Classic controls**. **Open in Studio** jumps to the full page.
+
 ## [1.1.1] — 2026-11-28
 
 - The licence files say where the Refmods half comes from: a fork of g3n3rativ3's MiniMaxH3Mod-for-WanGP, used

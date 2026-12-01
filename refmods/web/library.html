@@ -12,6 +12,7 @@
 <nav class="apphead">
   <div class="tabs" id="tabs" role="tablist">
     <button role="tab" data-view="library">Library</button>
+    <button role="tab" data-view="arm">Arm</button>
     <button role="tab" data-view="create">Create</button>
     <button role="tab" data-view="packs">Packs</button>
     <button role="tab" data-view="setup">Setup</button>
@@ -161,6 +162,28 @@
   </div>
 </section>
 
+<!-- ============================================================ Arm -->
+<section class="view" id="view-arm" hidden>
+  <div class="armbar">
+    <button id="aAdd" class="primary small">+ Arm a mod</button>
+    <select id="aPack" class="small" aria-label="Pack"></select>
+    <button id="aPackAdd" class="small">Add pack</button>
+    <button id="aPackReplace" class="small">Replace all</button>
+    <span class="sep"></span>
+    <input id="aPackName" placeholder="Pack name" class="small" aria-label="Name for a new pack" style="width:140px">
+    <button id="aSave" class="small">Save as pack</button>
+    <button id="aClear" class="small">Clear</button>
+    <span class="grow"></span>
+    <span id="aSync" class="small muted"></span>
+    <button id="aStudio" class="small" hidden>Open in Studio ↗</button>
+  </div>
+  <div class="armwrap">
+    <div class="armmain" id="aGroups"></div>
+    <aside class="armside" id="aSide"></aside>
+    <aside class="armpick" id="aPicker" hidden role="dialog" aria-label="Arm mods"></aside>
+  </div>
+</section>
+
 <!-- ============================================================ Setup -->
 <section class="view" id="view-setup" hidden>
   <div class="setup pane" id="setup"></div>
@@ -208,5 +231,6 @@
 <script src="static/create.js?v=__V__"></script>
 <script src="static/packs.js?v=__V__"></script>
 <script src="static/setup.js?v=__V__"></script>
+<script src="static/arm.js?v=__V__"></script>
 </body>
 </html>

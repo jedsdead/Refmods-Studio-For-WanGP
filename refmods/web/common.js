@@ -233,12 +233,14 @@
 
   // ---------------------------------------------------------------- subtabs
   RS.current = null;
+  // 1.2: ?compact=1 is the Arm page inside the Generator page's Refmods panel.
+  RS.compact = new URLSearchParams(location.search).has("compact");
   RS.show = function (name, arg) {
     if (!RS.views[name]) name = "library";
     RS.current = name;
     document.querySelectorAll(".view").forEach((v) => { v.hidden = v.id !== "view-" + name; });
     document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.view === name));
-    RS.store("refmods.view", name);
+    if (!RS.compact) RS.store("refmods.view", name);
     const view = RS.views[name];
     if (view && view.show) view.show(arg);
   };
@@ -348,9 +350,16 @@
     try { new MutationObserver(RS.theme).observe(window.parent.document.body, { attributes: true, attributeFilter: ["class"] }); } catch (_) { /* on its own */ }
     try { await loadSession(); } catch (e) { RS.toast("Could not reach the plugin: " + e.message, true); }
     for (const v of Object.values(RS.views)) { try { if (v.init) await v.init(); } catch (e) { console.error(e); } }
-    RS.fullscreen($("fsBox"), $("subSwitch"));
     const hash = location.hash.replace("#", "");
-    RS.show(RS.views[hash] ? hash : (RS.store("refmods.view") || "library"));
+    if (RS.compact) {
+      document.body.classList.add("compact");
+      RS.show("arm");
+    } else {
+      RS.fullscreen($("fsBox"), $("subSwitch"));
+      RS.show(RS.views[hash] ? hash : (RS.store("refmods.view") || "library"));
+      // "Open in Studio" in the Generator page's panel asks for the Arm page this way.
+      window.addEventListener("storage", (e) => { if (e.key === "refmods.view" && e.newValue === "arm" && RS.current !== "arm") RS.show("arm"); });
+    }
     try {
       const active = (await RS.api("jobs")).jobs || [];
       active.forEach((j) => { RS.watch[j.id] = j; });

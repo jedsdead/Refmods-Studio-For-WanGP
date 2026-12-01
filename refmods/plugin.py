@@ -649,6 +649,43 @@ def _ordered_labels(items, word):
     return out
 
 
+def _label_entries(rows):
+    """1.2: the labels each armed mod gets, structured for the Arm page: [{"mod", "word", "first", "last"}]
+    in reading order (pictures, videos, audio), by the same rules as _format_label_line."""
+    pictures, videos, audios = [], [], []
+    for name, strength, as_video, use_audio, label, audio_label in _normalize_rows(rows):
+        meta = _row_meta(name, strength)
+        if meta is None:
+            continue
+        kind = meta.get("kind", "image")
+        latent_t = max(1, int(meta.get("latent_t", 1)))
+        if _is_picture_mod(meta):
+            if as_video == "video" and latent_t > 1:
+                videos.append((name, 1, label))
+            elif as_video == "sheet" and latent_t > 1:
+                pictures.append((name, 1, label))
+            else:
+                pictures.append((name, latent_t, label))
+        elif kind == "video":
+            videos.append((name, 1, label))
+        else:
+            audios.append((name, 1, label))
+            continue
+        if meta.get("has_audio") and use_audio:
+            audios.append((name + " (soundtrack)", 1, audio_label))
+    out = []
+    for items, word in ((pictures, "Picture"), (videos, "Video"), (audios, "Audio")):
+        explicit = sorted((i for i in items if i[2]), key=lambda i: i[2])
+        auto = [i for i in items if not i[2]]
+        position = 1
+        while explicit or auto:
+            name, count, want = (explicit.pop(0) if explicit and (explicit[0][2] <= position or not auto)
+                                 else auto.pop(0))
+            out.append({"mod": name, "word": word, "first": position, "last": position + count - 1})
+            position += count
+    return out
+
+
 def _format_label_line(rows):
     """Which <Picture N> / <Video N> / <Audio N> each picked mod will get in
     window 1 -- its chosen number, or the next free one on Auto. Assumes no
@@ -756,6 +793,16 @@ def _format_ref_counter(rows):
     slot no matter how many are picked, so what actually matters for them
     is total duration (each against its own, separate 15-second budget --
     video and audio don't share one)."""
+    c = _ref_counts(rows)
+    n_images, n_stacks, video_seconds = c["images"], c["stacks"], c["video_seconds"]
+    audio_seconds_total, n_video_files = c["audio_seconds"], c["video_files"]
+    n_audio_files, n_soundtracks = c["audio_files"], c["soundtracks"]
+    return _counter_text(rows, n_images, n_stacks, video_seconds, audio_seconds_total, n_video_files,
+                         n_audio_files, n_soundtracks)
+
+
+def _ref_counts(rows):
+    """1.2: what the armed rows send, counted the way the generation will (see _format_ref_counter)."""
     n_images = 0
     n_stacks = 0
     video_latent_frames = 0
@@ -800,6 +847,13 @@ def _format_ref_counter(rows):
             audio_seconds_total += int(meta.get("audio_t", 0) or 0) / AUDIO_LATENTS_PER_SECOND
             n_soundtracks += 1
     video_seconds = video_latent_frames / FPS_ASSUMED_FOR_DURATION_ESTIMATE
+    return {"images": n_images, "stacks": n_stacks, "video_seconds": round(video_seconds, 2),
+            "audio_seconds": round(audio_seconds_total, 2), "video_files": n_video_files,
+            "audio_files": n_audio_files, "soundtracks": n_soundtracks}
+
+
+def _counter_text(rows, n_images, n_stacks, video_seconds, audio_seconds_total, n_video_files,
+                  n_audio_files, n_soundtracks):
     # The 9 / 15s / 15s figures are MiniMax's *documented* reference budget,
     # which this plugin no longer enforces on RefMods (see patches.py's
     # _place_refmod_ref). They stay here purely as a reference point: the
@@ -835,6 +889,43 @@ def _format_ref_counter(rows):
            f"{aud_mark} **Audio: {audio_seconds_total:.1f}s**{aud_files} (documented: 15s)"
            f"{note}"
            + (f"\n\n{label_line}" if label_line else ""))
+
+
+def _pack_influence(rows, packs):
+    """1.2: a pack's own Influence (0..100) multiplies its members' Influence in what is sent."""
+    scale = {}
+    for pack in packs or []:
+        try:
+            value = float(pack.get("influence", 100))
+        except (TypeError, ValueError):
+            value = 100.0
+        if value < 100:
+            for member in pack.get("members") or []:
+                scale[member.get("mod") if isinstance(member, dict) else member] = max(0.0, value) / 100.0
+    if not scale:
+        return rows
+    out = []
+    for row in rows:
+        if row.get("mod") in scale:
+            row = dict(row, influence_pct=round(_influence_pct(row.get("influence_pct")) * scale[row["mod"]]))
+        out.append(row)
+    return out
+
+
+def _arm_mirror(state, row_vals, control_vals, shared):
+    """1.2: everything the Arm pages (Studio's, and the one in this panel) show, as JSON, kept in a hidden
+    box on the page: the rows as set (switched-off ones too), the armed packs, the panel options, the
+    share box, the labels and the counts."""
+    rows = _rows_payload(row_vals, keep_off=True)
+    on_rows = [r for r in rows if r.get("on", True) is not False]
+    tuples = [(r["mod"], r["strength"], r.get("send_as") or ("video" if r.get("as_video") else "pictures"),
+               r.get("use_audio", True), r.get("label"), r.get("audio_label")) for r in on_rows]
+    packs = [{"name": p.get("name"), "kind": p.get("kind", "mixed"),
+              "influence": p.get("influence", 100),
+              "members": [m.get("mod") if isinstance(m, dict) else m for m in p.get("members") or []]} for p in _armed_packs(state)]
+    return json.dumps({"rows": rows, "packs": packs, "controls": _stack_payload(*control_vals),
+                       "share": bool(shared), "labels": _label_entries(tuples), "counts": _ref_counts(tuples),
+                       "at": time.time()})
 
 
 def _hidden_from_api(build):
@@ -1105,52 +1196,64 @@ class MiniMaxH3RefModsPlugin(WAN2GPPlugin):
             gr.HTML(PANEL_CSS)
             gr.Markdown(
                 "Works with **MiniMax H3 Ref2VA, FL2VA and FL2VA ControlNet**. Make mods on the **Refmods** tab (Create).")
-            # Refmods Studio: packs, above the rows they fill. Presets became packs.
-            with gr.Row(elem_classes="rs-packrow"):
-                pack_box = gr.Dropdown(
-                    choices=storage.list_packs(), value=None, allow_custom_value=True, show_label=False,
-                    container=False, scale=3, min_width=200, label="Pack",
-                    elem_classes="rs-packbox")
-                pack_add = gr.Button("Add pack", size="sm", variant="primary", scale=0)
-                pack_replace = gr.Button("Replace all", size="sm", scale=0)
-                pack_save = gr.Button("Save as pack", size="sm", scale=0)
-                pack_delete = gr.Button("Delete pack", size="sm", scale=0)
-                pack_all = gr.Checkbox(False, label="Include switched-off mods", container=False, scale=0,
-                                       min_width=190, elem_classes="rs-packall")
-            gr.Markdown("*Packs are sets of mods, each with its role. Pick one and **Add pack** puts it into "
-                        "the rows below, beside what's there; **Replace all** clears the rows first. Mods switched "
-                        "off in the pack are left out unless **Include switched-off mods** is ticked. To save the "
-                        "rows as a pack, type a name in the box. Your presets are listed as packs.*")
-            pack_bridge = gr.Textbox(value="", elem_id="rs-pack-bridge", elem_classes="rs-hidden",
-                                     show_label=False, container=False, interactive=True)
-            # Fork: the full panel (per-row options, sizing, text encoder).
-            mod_rows, panel_controls = self._build_mod_picker_rows_full()
-            with gr.Row():
-                status = gr.Markdown("*No RefMods selected.*")
-                clear_btn = gr.Button("Clear RefMods", size="sm", scale=0)
-            saved_arm = storage.read_auto_arm() or {}   # fork.47
-            share = gr.Checkbox(
-                bool(saved_arm.get("on")),
-                label="Also use these for Showrunner, Deepy and API tasks",
-                info="They can't pick mods themselves, so these are used whenever a generation "
-                     "brings none. Every option set here comes with them.")
-            # fork.48: a keyword box per armed mod, shown once the box above is
-            # ticked. A mod with keywords waits until the prompt mentions one,
-            # which is how one saved selection covers several characters.
-            saved_rows = (saved_arm.get("state") or {}).get("rows") or []
-            keyword_boxes = []
-            for index in range(len(mod_rows)):
-                keyword_boxes.append(gr.Textbox(
-                    value=str(saved_rows[index].get("when") or "") if index < len(saved_rows) else "",
-                    label="", visible=False, scale=1,
-                    info="Commas for several. Blank = every generation."))
+            # 1.2: the Arm page in compact form (the same page as Studio's Arm tab), above the classic
+            # controls it drives. Both read the hidden state box and send changes through the bridge.
+            arm_src = f"{self._library_path}/?compact=1&embedded=1#arm" if getattr(self, "_library_path", None) else ""
+            if arm_src:
+                gr.HTML(f'<iframe src="{arm_src}" class="rs-arm-frame" title="Armed RefMods" '
+                        'style="width:100%;height:420px;border:0;display:block;background:transparent"></iframe>',
+                        padding=False)
+            arm_state = gr.Textbox(value="", elem_id="rs-arm-state", elem_classes="rs-hidden", show_label=False,
+                                   container=False, interactive=False)
+            arm_bridge = gr.Textbox(value="", elem_id="rs-arm-bridge", elem_classes="rs-hidden", show_label=False,
+                                    container=False, interactive=True)
+            with gr.Accordion("Classic controls", open=not bool(arm_src), elem_classes="rs-classic"):
+                # Refmods Studio: packs, above the rows they fill. Presets became packs.
+                with gr.Row(elem_classes="rs-packrow"):
+                    pack_box = gr.Dropdown(
+                        choices=storage.list_packs(), value=None, allow_custom_value=True, show_label=False,
+                        container=False, scale=3, min_width=200, label="Pack",
+                        elem_classes="rs-packbox")
+                    pack_add = gr.Button("Add pack", size="sm", variant="primary", scale=0)
+                    pack_replace = gr.Button("Replace all", size="sm", scale=0)
+                    pack_save = gr.Button("Save as pack", size="sm", scale=0)
+                    pack_delete = gr.Button("Delete pack", size="sm", scale=0)
+                    pack_all = gr.Checkbox(False, label="Include switched-off mods", container=False, scale=0,
+                                           min_width=190, elem_classes="rs-packall")
+                gr.Markdown("*Packs are sets of mods, each with its role. Pick one and **Add pack** puts it into "
+                            "the rows below, beside what's there; **Replace all** clears the rows first. Mods switched "
+                            "off in the pack are left out unless **Include switched-off mods** is ticked. To save the "
+                            "rows as a pack, type a name in the box. Your presets are listed as packs.*")
+                pack_bridge = gr.Textbox(value="", elem_id="rs-pack-bridge", elem_classes="rs-hidden",
+                                         show_label=False, container=False, interactive=True)
+                # Fork: the full panel (per-row options, sizing, text encoder).
+                mod_rows, panel_controls = self._build_mod_picker_rows_full()
+                with gr.Row():
+                    status = gr.Markdown("*No RefMods selected.*")
+                    clear_btn = gr.Button("Clear RefMods", size="sm", scale=0)
+                saved_arm = storage.read_auto_arm() or {}   # fork.47
+                share = gr.Checkbox(
+                    bool(saved_arm.get("on")),
+                    label="Also use these for Showrunner, Deepy and API tasks",
+                    info="They can't pick mods themselves, so these are used whenever a generation "
+                         "brings none. Every option set here comes with them.")
+                # fork.48: a keyword box per armed mod, shown once the box above is
+                # ticked. A mod with keywords waits until the prompt mentions one,
+                # which is how one saved selection covers several characters.
+                saved_rows = (saved_arm.get("state") or {}).get("rows") or []
+                keyword_boxes = []
+                for index in range(len(mod_rows)):
+                    keyword_boxes.append(gr.Textbox(
+                        value=str(saved_rows[index].get("when") or "") if index < len(saved_rows) else "",
+                        label="", visible=False, scale=1,
+                        info="Commas for several. Blank = every generation."))
 
         widgets = [c for row in mod_rows for c in row] + list(panel_controls)
 
         def apply_selection(state, *vals):
             n_rows = IMAGE_ROWS + VIDEO_ROWS + AUDIO_ROWS
             row_vals = vals[:n_rows * ROW_WIDTH]
-            rows = _rows_payload(row_vals)
+            rows = _pack_influence(_rows_payload(row_vals), _armed_packs(state))   # 1.2: a pack's own Influence
             payload = {"rows": rows, "retention": 1.0, "scramble_seed": -1, "curve": None,
                        **_stack_payload(*vals[n_rows * ROW_WIDTH:n_rows * ROW_WIDTH + STACK_CONTROLS])}
             extras = vals[n_rows * ROW_WIDTH + STACK_CONTROLS:]   # fork.47: the "also use these" box
@@ -1164,8 +1267,10 @@ class MiniMaxH3RefModsPlugin(WAN2GPPlugin):
                 name = row_vals[index * ROW_WIDTH]
                 boxes.append(gr.update(visible=shared and index in armed,
                                        label=f"Keyword for {name}" if index in armed else ""))
+            mirror = _arm_mirror(state, row_vals, vals[n_rows * ROW_WIDTH:n_rows * ROW_WIDTH + STACK_CONTROLS],
+                                 shared)
             if not isinstance(state, dict):
-                return [state, "⚠️ Could not access session state -- try reloading the page."] + boxes
+                return [state, "⚠️ Could not access session state -- try reloading the page."] + boxes + [mirror]
             if rows:
                 state[STASH_KEY] = json.dumps(payload)
                 msg = f"✅ {len(rows)} RefMod(s) armed for the next MiniMax H3 generation from this page."
@@ -1180,7 +1285,9 @@ class MiniMaxH3RefModsPlugin(WAN2GPPlugin):
                 state.pop(STASH_KEY, None)
                 state.pop(ARMED_PACKS_KEY, None)
                 msg = "*No RefMods selected.*"
-            return [state, msg] + boxes
+            return [state, msg] + boxes + [_arm_mirror(state, row_vals,
+                                                        vals[n_rows * ROW_WIDTH:n_rows * ROW_WIDTH + STACK_CONTROLS],
+                                                        shared)]
 
         def clear_selection(state):
             # Fork: empties the slots as well, so the panel never shows mods
@@ -1287,7 +1394,7 @@ class MiniMaxH3RefModsPlugin(WAN2GPPlugin):
                     payload.update(settings)
                 if isinstance(state, dict):
                     armed = [] if replace else [p for p in _armed_packs(state) if p.get("name") != name]
-                    armed.append({"name": name, "kind": pack.get("kind", "mixed"),
+                    armed.append({"name": name, "kind": pack.get("kind", "mixed"), "influence": 100,
                                   "subject": pack.get("subject_name") or "",
                                   "meta": pack.get("subject") if isinstance(pack.get("subject"), dict) else {},
                                   "members": [{"mod": m["mod"], "role": m.get("role") or storage.mod_concept(m["mod"]),
@@ -1330,7 +1437,63 @@ class MiniMaxH3RefModsPlugin(WAN2GPPlugin):
         # every handler x input (see _hidden_from_api).
         gr.on(triggers=[w.change for w in widgets + [share] + keyword_boxes], fn=apply_selection,
               inputs=[self.state] + widgets + [share] + keyword_boxes,
-              outputs=[self.state, status] + keyword_boxes, queue=False)
+              outputs=[self.state, status] + keyword_boxes + [arm_state], queue=False)
+
+        # 1.2: commands from the Arm pages. "set" replaces the rows (and options) through the same restore
+        # the packs use, so the rows' change events re-arm as usual; the rest re-arm here directly.
+        def arm_command(raw):
+            try:
+                cmd = json.loads(raw or "{}")
+            except Exception:
+                cmd = {}
+            return cmd if isinstance(cmd, dict) else {}
+
+        if parts is not None:
+            def arm_set(state, raw):
+                cmd = arm_command(raw)
+                if cmd.get("op") != "set" or not isinstance(cmd.get("rows"), list):
+                    return [state] + [gr.update()] * len(load_outputs)
+                rows = [dict(r) for r in cmd["rows"] if isinstance(r, dict) and r.get("mod")]
+                payload = {"rows": rows}
+                controls = cmd.get("controls")
+                if isinstance(controls, dict):
+                    payload.update(controls)
+                if isinstance(state, dict):
+                    names = {r["mod"] for r in rows}
+                    state[ARMED_PACKS_KEY] = [p for p in _armed_packs(state)
+                                              if any((m.get("mod") if isinstance(m, dict) else m) in names for m in p.get("members") or [])]
+                return [state] + _panel_restore_updates(json.dumps(payload), keep_controls=not isinstance(controls, dict),
+                                                        source="the Arm page")
+
+            arm_bridge.change(fn=arm_set, inputs=[self.state, arm_bridge], outputs=[self.state] + load_outputs,
+                              queue=False)
+
+        def arm_other(state, raw, *vals):
+            cmd = arm_command(raw)
+            op = cmd.get("op")
+            n_rows = IMAGE_ROWS + VIDEO_ROWS + AUDIO_ROWS
+            nothing = [state, gr.update()] + [gr.update()] * len(keyword_boxes) + [gr.update(), gr.update(), gr.update()]
+            if op == "share":
+                return nothing[:-1] + [gr.update(value=bool(cmd.get("on")))]
+            if op == "save_pack":
+                msg, box = save_pack(cmd.get("name"), *vals[:n_rows * ROW_WIDTH])
+                return [state, msg] + [gr.update()] * len(keyword_boxes) + [gr.update(), box, gr.update()]
+            if op == "pack" and isinstance(state, dict):
+                packs = _armed_packs(state)
+                for pack in packs:
+                    if pack.get("name") == cmd.get("name"):
+                        try:
+                            pack["influence"] = max(0, min(100, round(float(cmd.get("influence", 100)))))
+                        except (TypeError, ValueError):
+                            pack["influence"] = 100
+                state[ARMED_PACKS_KEY] = packs
+            if op in ("pack", "refresh"):
+                out = apply_selection(state, *vals)
+                return out + [gr.update(), gr.update()]
+            return nothing
+
+        arm_bridge.change(fn=arm_other, inputs=[self.state, arm_bridge] + widgets + [share] + keyword_boxes,
+                          outputs=[self.state, status] + keyword_boxes + [arm_state, pack_box, share], queue=False)
 
         if target is not None:
             get_base_mt = getattr(self, "get_base_model_type", None)

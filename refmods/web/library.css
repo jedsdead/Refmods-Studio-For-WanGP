@@ -232,3 +232,56 @@ code { font: 12px ui-monospace, Menlo, Consolas, monospace; background: var(--pa
 .fsbox { display: inline-flex; }
 .fsbtn { display: inline-grid; place-items: center; width: 32px; height: 30px; padding: 0; border-radius: 7px; }
 .subswitch { display: none; } .rs-full .subswitch { display: inline-flex; }
+
+/* ---------------------------------------------------------------- Arm (1.2) */
+.armbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+.armwrap { flex: 1 1 auto; min-height: 0; display: flex; gap: 10px; align-items: flex-start; overflow: auto; position: relative; }
+.armmain { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.armside { flex: 1 1 280px; min-width: 240px; max-width: 360px; display: flex; flex-direction: column; gap: 10px; position: sticky; top: 0; }
+.agroup { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.agroup.pack { border-color: var(--accent-bg); }
+.ahead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 7px 10px; background: var(--panel2); }
+.agroup.pack .ahead { background: var(--sel); }
+.ahead .gi { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.ahead .gi input[type=range] { width: 100px; }
+.acards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; padding: 8px; }
+.acard { background: var(--panel2); border: 1px solid var(--line); border-radius: 9px; padding: 8px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.acard.off { opacity: .55; }
+.acard .top { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.acard .thumb { width: 48px; height: 48px; border-radius: 7px; object-fit: cover; background: var(--line); flex: none; }
+.acard .nm { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acard .sub { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dial { display: grid; grid-template-columns: 60px minmax(0, 1fr) 36px; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); }
+.dial input { width: 100%; accent-color: var(--accent); }
+.dial b { color: var(--text); font-weight: 500; text-align: right; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.lchip { font: 500 11px ui-monospace, monospace; border-radius: 4px; padding: 1px 5px; background: #1e3a5f; color: #93c5fd; }
+.lchip.au { background: #3f2d14; color: #fcd34d; }
+:root[data-theme="light"] .lchip { background: #dbeafe; color: #1e40af; } :root[data-theme="light"] .lchip.au { background: #fef3c7; color: #92400e; }
+.amore { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; border-top: 1px solid var(--line); padding-top: 6px; }
+.aslot { min-height: 120px; border: 1px dashed var(--line2); border-radius: 9px; background: transparent; color: var(--muted); }
+.sidebox { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.aref { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 7px; align-items: center; font-size: 12px; }
+.aref img, .aref .ph { width: 30px; height: 30px; border-radius: 5px; object-fit: cover; background: var(--line); }
+.meter { font-size: 12px; color: var(--muted); } .meter b { color: var(--text); font-weight: 500; }
+.meter i { display: block; height: 4px; background: var(--line); border-radius: 2px; margin-top: 3px; } .meter i span { display: block; height: 4px; border-radius: 2px; background: var(--accent); }
+.meter.over i span { background: var(--warn); }
+.armpick { position: absolute; top: 0; right: 0; width: min(520px, 100%); max-height: 100%; overflow: auto; background: var(--panel); border: 1px solid var(--accent); border-radius: 12px; box-shadow: 0 12px 40px rgba(0,0,0,.45); z-index: 20; display: flex; flex-direction: column; }
+.armpick header { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); z-index: 1; }
+.armpick .pbody { padding: 8px 12px; display: flex; flex-direction: column; gap: 8px; }
+.armpick footer { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-top: 1px solid var(--line); position: sticky; bottom: 0; background: var(--panel2); }
+.pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 7px; }
+.pcard { position: relative; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; cursor: pointer; }
+.pcard.on { border-color: var(--accent); } .pcard.armed { opacity: .55; cursor: default; }
+.pcard img, .pcard .ph { height: 74px; width: 100%; object-fit: cover; background: var(--line); }
+.pcard input { position: absolute; top: 5px; left: 5px; width: 17px; height: 17px; }
+.pcard .t { padding: 4px 6px; font-size: 12px; display: flex; flex-direction: column; } .pcard .t span { font-size: 11px; color: var(--muted); }
+.prow { display: flex; align-items: center; gap: 8px; padding: 6px; border-bottom: 1px solid var(--line); font-size: 13px; }
+/* compact: the Arm page inside the Generator page's panel */
+body.compact #app { height: auto; padding: 4px 2px; }
+body.compact .apphead, body.compact .jobs { display: none !important; }
+body.compact .armwrap { overflow: visible; flex-wrap: wrap; }
+body.compact .armside { max-width: none; flex: 1 1 100%; position: static; flex-direction: row; flex-wrap: wrap; }
+body.compact .armside .sidebox { flex: 1 1 240px; }
+body.compact .acards { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+body.compact .armpick { position: fixed; inset: 4px; width: auto; max-height: none; }

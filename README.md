@@ -65,6 +65,10 @@ On the Generator page, the **Refmods: MiniMax H3** panel arms mods for the next 
 follows it, much like a LoRA's weight: 100 is fully, lower is looser, so a motion mod can be followed loosely or
 several mods blended. It works on picture and video mods. Untick **On** to leave a mod out without clearing its row.
 
+The panel shows the **Arm page** (also a tab in Refmods Studio): armed mods as cards grouped by pack, a picker for
+arming more, and the reference order with the label to write for each mod. Studio and the panel always show the same
+armed mods. The older row controls are under **Classic controls**.
+
 ## Packs
 
 A pack is a set of mods, each with a role: identity, clothing, reference sheet, pose and motion, background, style
@@ -155,7 +159,8 @@ WanGP. It applies straight away, and the browser remembers it.
   the Refmods half is built on, and the Influence control (1.1). See [`docs/refmods.md`](docs/refmods.md) for what
   came from its later releases.
 - **Adudeguyman** ([ComfyUI-Fantastic-MiniMaxH3-PromptBuilder](https://github.com/Adudeguyman/ComfyUI-Fantastic-MiniMaxH3-PromptBuilder)):
-  the ideas for coloured tag chips, the prompt library and the scratchpad, built here in this plugin's own way.
+  the ideas for coloured tag chips, the prompt library and the scratchpad, and the reference stack and reference
+  map that inspired the Arm page's reference order (1.2), built here in this plugin's own way.
 - **ComfyUI** ([comfyanonymous/ComfyUI](https://github.com/comfyanonymous/ComfyUI)): the Flux 2 latent-to-RGB factors
   used for the rough previews of older Flux mods.
 - **malcolmrey** ([ComfyUI-Flux2Klein9Mod](https://github.com/malcolmamal/ComfyUI-Flux2Klein9Mod)): the Flux 2 /
