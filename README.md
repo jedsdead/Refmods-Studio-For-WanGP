@@ -67,7 +67,8 @@ several mods blended. It works on picture and video mods. Untick **On** to leave
 
 The panel (and the **Refmods: Flux** panel) shows the **Arm page** (also a tab in Refmods Studio): armed mods as cards grouped by pack, a picker for
 arming more, and the reference order with the label to write for each mod. Studio and the panel always show the same
-armed mods. The older row controls are under **Classic controls**.
+armed mods. The older row controls are under **Classic controls**; **Settings** chooses whether the panels show the
+new controls, the classic ones or both.
 
 ## Packs
 

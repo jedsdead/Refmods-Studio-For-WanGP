@@ -1202,11 +1202,14 @@ class MiniMaxH3RefModsPlugin(WAN2GPPlugin):
             if arm_src:
                 gr.HTML(f'<iframe src="{arm_src}" class="rs-arm-frame" title="Armed RefMods" '
                         'style="width:100%;height:420px;border:0;display:block;background:transparent"></iframe>',
-                        padding=False)
+                        padding=False, elem_classes="rs-arm-host")
             arm_state = gr.Textbox(value="", elem_id="rs-arm-state", elem_classes="rs-hidden", show_label=False,
                                    container=False, interactive=False)
             arm_bridge = gr.Textbox(value="", elem_id="rs-arm-bridge", elem_classes="rs-hidden", show_label=False,
                                     container=False, interactive=True)
+            # Outside the Classic controls, so it's on the page even while they're closed or hidden.
+            pack_bridge = gr.Textbox(value="", elem_id="rs-pack-bridge", elem_classes="rs-hidden",
+                                     show_label=False, container=False, interactive=True)
             with gr.Accordion("Classic controls", open=not bool(arm_src), elem_classes="rs-classic"):
                 # Refmods Studio: packs, above the rows they fill. Presets became packs.
                 with gr.Row(elem_classes="rs-packrow"):
@@ -1224,8 +1227,6 @@ class MiniMaxH3RefModsPlugin(WAN2GPPlugin):
                             "the rows below, beside what's there; **Replace all** clears the rows first. Mods switched "
                             "off in the pack are left out unless **Include switched-off mods** is ticked. To save the "
                             "rows as a pack, type a name in the box. Your presets are listed as packs.*")
-                pack_bridge = gr.Textbox(value="", elem_id="rs-pack-bridge", elem_classes="rs-hidden",
-                                         show_label=False, container=False, interactive=True)
                 # Fork: the full panel (per-row options, sizing, text encoder).
                 mod_rows, panel_controls = self._build_mod_picker_rows_full()
                 with gr.Row():

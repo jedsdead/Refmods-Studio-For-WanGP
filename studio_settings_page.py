@@ -69,6 +69,18 @@ code { font-size: 12px; }
   </section>
 
   <section class="card">
+    <h2>Generator page panels</h2>
+    <p class="muted small" style="margin-top:0">Which controls the Refmods panels on the Generator page show (MiniMax H3
+      and Flux). <b>New</b> is the Arm page with cards, the same as Studio's Arm tab; <b>Classic</b> is the older rows.
+      At least one stays on. Applies straight away.</p>
+    <label class="half"><input type="checkbox" id="inlineNew"><span><b>New controls</b>
+      <span class="muted small">Cards grouped by pack, the picker, labels and the reference order.</span></span></label>
+    <label class="half"><input type="checkbox" id="inlineClassic"><span><b>Classic controls</b>
+      <span class="muted small">One row per mod, with every panel option. Shown open when it's the only one.</span></span></label>
+    <div class="row"><span id="inlineNote" class="small"></span></div>
+  </section>
+
+  <section class="card">
     <h2>Page size</h2>
     <p class="muted small" style="margin-top:0">Makes Refmods, the Prompt Builder and this page smaller or larger, without
       zooming the rest of WanGP. It applies straight away; this browser remembers it.</p>
@@ -107,6 +119,8 @@ code { font-size: 12px; }
   async function load() {
     const st = await api("settings");
     $("refmods").checked = !!st.refmods; $("builder").checked = !!st.builder;
+    $("inlineNew").checked = st.inline_new !== false; $("inlineClassic").checked = st.inline_classic !== false;
+    $("inlineNew").disabled = $("inlineClassic").disabled = !st.refmods;
     $("path").textContent = st.path || "";
     $("problemsCard").hidden = !(st.problems || []).length;
     $("problems").innerHTML = (st.problems || []).map((p) => `<div>${esc(p)}</div>`).join("");
@@ -115,6 +129,26 @@ code { font-size: 12px; }
     const r = await api("settings", { refmods: $("refmods").checked, builder: $("builder").checked });
     $("note").textContent = r.note || ""; $("note").className = "small " + (r.ok ? "ok" : "err");
   });
+  // Show or hide the Generator page panels' New (Arm page) and Classic controls, right away, on the page around us.
+  function applyInline(showNew, showClassic) {
+    try {
+      const doc = window.parent.document;
+      let st = doc.getElementById("rs-inline-controls");
+      if (!st) { st = doc.createElement("style"); st.id = "rs-inline-controls"; doc.head.appendChild(st); }
+      st.textContent = (showNew ? "" : ".rs-arm-host { display: none !important; }\\n") + (showClassic ? "" : ".rs-classic { display: none !important; }\\n");
+      if (!showNew) doc.querySelectorAll(".rs-classic").forEach((a) => { const b = a.querySelector("button.label-wrap, .label-wrap"); if (b && !b.classList.contains("open")) b.click(); });
+    } catch (_) { /* opened on its own */ }
+  }
+  async function saveInline(changed) {
+    const n = $("inlineNew"), c = $("inlineClassic");
+    if (!n.checked && !c.checked) (changed === n ? c : n).checked = true;   // one of them always stays on
+    const r = await api("inline", { new: n.checked, classic: c.checked });
+    $("inlineNote").textContent = r.ok ? (n.checked && c.checked ? "Saved: both shown." : `Saved: only ${n.checked ? "New" : "Classic"} controls.`) : (r.note || "Couldn't save.");
+    $("inlineNote").className = "small " + (r.ok ? "ok" : "err");
+    applyInline(n.checked, c.checked);
+  }
+  $("inlineNew").addEventListener("change", (e) => saveInline(e.target));
+  $("inlineClassic").addEventListener("change", (e) => saveInline(e.target));
   // Full screen and, inside it, a switch to the other subtabs (WanGP's subtab bar is hidden there).
   function fullscreen() {
     const SVG = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -187,5 +221,9 @@ def create_app(host):
     @app.post("/api/settings")
     def save(payload: dict = Body(...)):
         return host.save_studio_settings(bool(payload.get("refmods", True)), bool(payload.get("builder", True)))
+
+    @app.post("/api/inline")
+    def inline(payload: dict = Body(...)):
+        return host.save_inline_controls(bool(payload.get("new", True)), bool(payload.get("classic", True)))
 
     return app

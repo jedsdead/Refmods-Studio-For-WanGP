@@ -30,7 +30,7 @@ import gradio as gr
 from shared.utils.plugins import WAN2GPPlugin
 
 PLUGIN_NAME = "Refmods Studio"
-PLUGIN_VERSION = "1.2.2"
+PLUGIN_VERSION = "1.5.0"
 
 # Kept on this module so other plugins that look for Refmods by these names
 # still find it here: 2 Phases Plus checks the plugin module of an enabled
@@ -463,11 +463,26 @@ class RefmodsStudioPlugin(WAN2GPPlugin):
         settings = read_settings()
         return {"version": PLUGIN_VERSION, "refmods": half_enabled(settings, "refmods"),
                 "builder": half_enabled(settings, "builder"), "path": str(_settings_path()),
+                "inline_new": settings.get("inline_new", True) is not False,
+                "inline_classic": settings.get("inline_classic", True) is not False,
                 "problems": [f"{HALF_LABELS[h]} {msg}" for h, msg in self._rs_errors.items()]}
 
     def save_studio_settings(self, refmods, builder):
         note = self._rs_save_settings(refmods, builder)
         return {"ok": not note.startswith("Could not"), "note": note.replace("`", "")}
+
+    @staticmethod
+    def save_inline_controls(show_new, show_classic):
+        """1.5: which controls the Generator page's Refmods panels show (at least one). Applies straight away."""
+        if not (show_new or show_classic):
+            show_classic = True
+        settings = read_settings()
+        settings["inline_new"], settings["inline_classic"] = bool(show_new), bool(show_classic)
+        try:
+            write_settings(settings)
+        except Exception as exc:                      # noqa: BLE001
+            return {"ok": False, "note": f"Could not save ({type(exc).__name__}): {_settings_path()}."}
+        return {"ok": True, "note": "Saved.", "inline_new": bool(show_new), "inline_classic": bool(show_classic)}
 
     @staticmethod
     def _rs_save_settings(show_refmods, show_builder):

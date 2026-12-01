@@ -107,12 +107,12 @@ def build_inline(plugin):
         if arm_src:
             gr.HTML(f'<iframe src="{arm_src}" class="rs-arm-frame" title="Armed Flux RefMods" '
                     'style="width:100%;height:360px;border:0;display:block;background:transparent"></iframe>',
-                    padding=False)
+                    padding=False, elem_classes="rs-arm-host")
         flux_state = gr.Textbox(value="", elem_id="rs-flux-state", show_label=False, container=False,
                                 interactive=False)
         flux_bridge = gr.Textbox(value="", elem_id="rs-flux-bridge", show_label=False, container=False,
                                  interactive=True)
-        with gr.Accordion("Classic controls", open=not bool(arm_src)):
+        with gr.Accordion("Classic controls", open=not bool(arm_src), elem_classes="rs-classic"):
             with gr.Row():
                 refresh_btn = gr.Button("🔄 Refresh mod list", size="sm", scale=0)
                 clear_btn = gr.Button("Clear", size="sm", scale=0)

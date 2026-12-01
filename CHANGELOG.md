@@ -1,41 +1,26 @@
 # Changelog
 
-## [1.2.2] — 2026-12-01
+## [1.5.0] — 2026-12-01
 
-- **Flux on the Arm page.** The Generator page's **Refmods: Flux** panel shows the new compact page too (old rows
-  under **Classic controls**), and Studio's Arm tab switches between **MiniMax H3** and **Flux**. Flux cards have
-  Strength and Remove, show their +N label, and can be reordered by dragging or the right-click menu.
-- **Right-click in the picker**: right-click a mod in the "Arm a mod" library to arm it straight away (or select it).
-- Right-click menus now open in the right place when Studio's page zoom isn't 100%.
-- Library right-click arms Flux mods too, into the Flux panel.
-- Arming waits until the page has heard from the Generator page's panel, so an early click can't replace what's
-  already armed.
-
-## [1.2.1] — 2026-12-01
-
-- **Labels on the Arm page work.** H3 numbers references by position, so the Label list now offers the places
-  that kind actually has (Picture 1, Picture 2–5…). Picking one moves the mod there and pins the mods of that kind
-  to their new numbers, so the choice holds. **Auto** unpins it.
-- **Drag and drop** in Studio: drag a card onto another to swap their places in the reference order, drag a row of
-  the reference order to move it, drag a mod from the picker onto the page, or drag Library cards onto the **Arm**
-  tab to arm them.
-- **Right-click menus**: on the Arm page (here and in the Generator page panel), a card offers Move to the front,
-  Move earlier or later, Turn off and Remove, and anywhere offers Arm a mod and the packs. In the Library,
-  right-click a card (or several selected) to arm or disarm it.
-- The Arm page's commands now go through one handler in the panel, so two never update the session at once.
-
-## [1.2.0] — 2026-12-01
-
-- **Arm page** in Refmods Studio: the armed mods as cards, grouped by pack, with the rest under **Individual mods**.
-  Each card has On, Strength, Influence and its label chips; **More** holds how it's sent, its label, its sound and
-  Remove. A pack's header has its own Influence (it scales its members') and an On switch for the whole pack.
-  - **+ Arm a mod** opens a picker: search, kind and folder filters, recent mods, tick several and **Arm**. Packs
-    can be added or swapped in from the same bar.
+- **Arm page** in Refmods Studio, for **MiniMax H3** and **Flux** mods: the armed mods as cards, grouped by pack,
+  with the rest under **Individual mods**. Each card has On, Strength, Influence and its label; **More** holds how
+  it's sent, its label, its sound and Remove. A pack's header has its own Influence (it scales its members') and an
+  On switch for the whole pack. Flux cards have Strength, Remove and their +N label.
+  - **+ Arm a mod** opens a picker: search, kind and folder filters, recent mods; tick several and **Arm**, or
+    right-click one to arm it straight away. Packs can be added or swapped in from the same bar.
   - The side shows the reference order with each label to write (and Copy), the picture, video and audio limits,
     the mods' tokens, the panel's options and the Showrunner/Deepy/API switch.
-- **The Generator page panel shows the same page**, compact, at the top of the Refmods section, and both stay in
-  sync: arm in Studio and it's armed in the panel, and the other way round. The old controls are still there under
-  **Classic controls**. **Open in Studio** jumps to the full page.
+  - **Labels**: H3 numbers references by position, so the Label list offers the places that kind actually has
+    (Picture 1, Picture 2–5…). Picking one moves the mod there and pins its kind to the new numbers; **Auto**
+    unpins it.
+  - **Drag and drop**: a card onto another swaps their places in the reference order; a row of the reference order
+    moves; a mod from the picker onto the page arms it; Library cards dropped on the **Arm** tab are armed.
+  - **Right-click menus**: a card offers Move to the front, earlier or later, Turn off and Remove; anywhere offers
+    Arm a mod and the packs. In the Library, right-click a card (or several selected) to arm or disarm it.
+- **The Generator page panels show the same page** (Refmods: MiniMax H3 and Refmods: Flux), compact, and stay in
+  sync with Studio both ways. The old rows are under **Classic controls**; **Open in Studio** jumps to the full page.
+- **Settings → Generator page panels**: show New controls, Classic controls or both. At least one stays on, and the
+  change applies straight away.
 
 ## [1.1.1] — 2026-11-28
 
