@@ -171,11 +171,14 @@
       <div class="chips">${chips}<span class="grow"></span><button class="small" data-k="remove">Remove</button></div>
     </div>`;
   }
+  // 1.5.2: the sound sent without its background music and noise (voices kept), for generations only.
+  const cleanBox = (row) => `<label class="inline small" title="Takes out background music and noise, keeping voices. Done once per sound when a generation runs; the mod itself doesn't change."><input type="checkbox" data-k="clean"${row.clean ? " checked" : ""}> Remove background</label>`;
   function card(row, i) {
     if (flux()) return fluxCard(row, i);
     const it = S.byName[row.mod], on = row.on !== false, audio = isAudio(it);
     const multi = it && it.kind === "image" && pictures(it) > 1;
     const sendAs = row.send_as === "sheet" ? "sheet" : row.as_video ? "video" : "pictures";
+    const sound = !!(it && it.has_audio && !audio), sent = row.use_audio !== false;   // 1.5.2: a picture/video mod's saved soundtrack
     const inf = row.influence_pct == null ? 100 : row.influence_pct;
     const sub = it ? [it.concept && it.concept !== "generic" ? RS.label(it.concept) : "", it.kind, it.length].filter(Boolean).join(" · ") : "not in your mods folder";
     const chips = labelsFor(row.mod).map(([t, au, st]) => `<span class="lchip${au ? " au" : ""}" title="${st ? "its soundtrack" : ""}">${esc(t)}${st ? " voice" : ""}</span>`).join("");
@@ -185,14 +188,14 @@
         <div style="flex:1;min-width:0"><div class="nm" title="${esc(row.mod)}">${esc(row.mod.split("/").pop())}</div><div class="sub">${esc(sub)}</div></div>
         <label class="inline small"><input type="checkbox" data-k="on"${on ? " checked" : ""} aria-label="${esc(row.mod)} on"> ${on ? "On" : "Off"}</label></div>
       <div class="dial"><span>Strength</span><input type="range" min="0" max="2" step="0.05" value="${row.strength}" data-k="strength" aria-label="Strength"><b>${Number(row.strength).toFixed(2)}</b></div>
-      ${audio ? `<div class="small muted" style="min-height:20px">Influence doesn't apply to sound</div>`
+      ${audio ? `<div class="asnd">${cleanBox(row)}</div>`
               : `<div class="dial"><span>Influence</span><input type="range" min="0" max="100" step="5" value="${inf}" data-k="influence_pct" aria-label="Influence"><b>${inf}</b></div>`}
+      ${sound ? `<div class="asnd"><span title="The soundtrack saved with this mod">♪ Its sound</span><select data-k="use_audio" aria-label="Its sound"><option value="1"${sent ? " selected" : ""}>sent</option><option value="0"${sent ? "" : " selected"}>left out</option></select>${sent ? cleanBox(row) : ""}</div>` : ""}
       <div class="chips">${on ? chips : `<span class="small muted">off: kept here, not sent</span>`}<span class="grow"></span><button class="small" data-k="more">${open ? "Less ▴" : "More ▾"}</button></div>
       ${open ? `<div class="amore">
         ${multi ? `<label class="fld">Send as<select data-k="send_as">${SEND_AS.map(([v, l]) => `<option value="${v}"${v === sendAs ? " selected" : ""}>${l}</option>`).join("")}</select></label>` : ""}
         <label class="fld">Label${labelSelect(row, false, "labelpos")}</label>
-        ${it && it.has_audio && !audio ? `<label class="fld">Its sound<select data-k="use_audio"><option value="1"${row.use_audio !== false ? " selected" : ""}>sent</option><option value="0"${row.use_audio === false ? " selected" : ""}>left out</option></select></label>
-          <label class="fld">Sound label${labelSelect(row, true, "labelpos")}</label>` : ""}
+        ${sound && sent ? `<label class="fld">Sound label${labelSelect(row, true, "labelpos")}</label>` : ""}
         <div style="grid-column:1/3"><button class="small" data-k="remove">Remove from armed</button></div></div>` : ""}
     </div>`;
   }
@@ -450,6 +453,12 @@
       }
       if (i < 0) return;
       const r = S.rows[i];
+      if (k === "clean") {
+        if (t.checked) r.clean = true; else delete r.clean;
+        S.lastEdit = Date.now(); render();
+        send({ op: "clean", mod: r.mod, on: t.checked });
+        return;
+      }
       edit(() => {
         if (k === "on") { if (t.checked) delete r.on; else r.on = false; }
         else if (k === "strength") r.strength = +t.value;

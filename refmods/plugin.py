@@ -150,6 +150,7 @@ def _folder_choices():
 
 
 ARMED_PACKS_KEY = "_refmods_packs"   # session state: the packs armed in the panel, for the builder
+CLEAN_KEY = "_refmods_clean"   # 1.5.2, session state: armed mods whose sound is sent with the background removed
 
 
 def _armed_packs(state) -> list:
@@ -912,11 +913,22 @@ def _pack_influence(rows, packs):
     return out
 
 
+def _clean_names(state):
+    names = (state or {}).get(CLEAN_KEY) if isinstance(state, dict) else None
+    return set(names) if isinstance(names, (list, set, tuple)) else set()
+
+
+def _apply_clean(rows, state):
+    """1.5.2: rows whose mod has "Remove background" on carry "clean": True (patches cleans the sound)."""
+    names = _clean_names(state)
+    return [dict(r, clean=True) if r.get("mod") in names else r for r in rows] if names else rows
+
+
 def _arm_mirror(state, row_vals, control_vals, shared):
     """1.2: everything the Arm pages (Studio's, and the one in this panel) show, as JSON, kept in a hidden
     box on the page: the rows as set (switched-off ones too), the armed packs, the panel options, the
     share box, the labels and the counts."""
-    rows = _rows_payload(row_vals, keep_off=True)
+    rows = _apply_clean(_rows_payload(row_vals, keep_off=True), state)
     on_rows = [r for r in rows if r.get("on", True) is not False]
     tuples = [(r["mod"], r["strength"], r.get("send_as") or ("video" if r.get("as_video") else "pictures"),
                r.get("use_audio", True), r.get("label"), r.get("audio_label")) for r in on_rows]
@@ -1255,6 +1267,9 @@ class MiniMaxH3RefModsPlugin(WAN2GPPlugin):
             n_rows = IMAGE_ROWS + VIDEO_ROWS + AUDIO_ROWS
             row_vals = vals[:n_rows * ROW_WIDTH]
             rows = _pack_influence(_rows_payload(row_vals), _armed_packs(state))   # 1.2: a pack's own Influence
+            if isinstance(state, dict) and CLEAN_KEY in state:   # 1.5.2: forget mods no longer armed
+                state[CLEAN_KEY] = sorted(_clean_names(state) & {r["mod"] for r in _rows_payload(row_vals, keep_off=True)})
+            rows = _apply_clean(rows, state)
             payload = {"rows": rows, "retention": 1.0, "scramble_seed": -1, "curve": None,
                        **_stack_payload(*vals[n_rows * ROW_WIDTH:n_rows * ROW_WIDTH + STACK_CONTROLS])}
             extras = vals[n_rows * ROW_WIDTH + STACK_CONTROLS:]   # fork.47: the "also use these" box
@@ -1485,7 +1500,14 @@ class MiniMaxH3RefModsPlugin(WAN2GPPlugin):
                         except (TypeError, ValueError):
                             pack["influence"] = 100
                 state[ARMED_PACKS_KEY] = packs
-            if op in ("pack", "refresh"):
+            if op == "clean" and isinstance(state, dict) and cmd.get("mod"):
+                names = _clean_names(state)
+                if cmd.get("on"):
+                    names.add(str(cmd["mod"]))
+                else:
+                    names.discard(str(cmd["mod"]))
+                state[CLEAN_KEY] = sorted(names)
+            if op in ("pack", "refresh", "clean"):
                 out = apply_selection(state, *vals)
                 return out + [gr.update(), gr.update()]
             return nothing

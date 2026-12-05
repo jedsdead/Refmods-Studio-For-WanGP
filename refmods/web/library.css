@@ -300,3 +300,8 @@ body.compact .armpick { position: fixed; inset: 4px; width: auto; max-height: no
 .acard.dropon, .aref.dropon { outline: 2px dashed var(--accent); outline-offset: 2px; }
 #aGroups.dropon { outline: 2px dashed var(--accent); outline-offset: 4px; border-radius: 10px; }
 [data-view="arm"].dropon { outline: 2px dashed var(--accent); border-radius: 6px; }
+
+/* 1.5.2: a mod's sound options on its card */
+.acard .asnd { display: flex; align-items: center; gap: 8px; font-size: 12px; min-height: 22px; flex-wrap: wrap; }
+.acard .asnd select { font-size: 12px; padding: 1px 4px; }
+.acard .asnd span { color: var(--muted); }

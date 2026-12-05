@@ -1549,6 +1549,8 @@ def _build_refmod_sentinels(pipeline_self, state_json: str, window_no=None, imag
             # audio-reference slots total); "copies" repeats this mod's own
             # time-axis frames within its one slot rather than spawning a
             # second one.
+            if row.get("clean"):   # 1.5.2: background music / noise removed for this generation
+                latent = _cleaned_audio(pipeline_self, latent, mod.name)
             if copies > 1:
                 latent = latent.repeat(1, 1, 1, copies)
             sentinel = _RefModAudioSentinel(latent)
@@ -1570,7 +1572,8 @@ def _build_refmod_sentinels(pipeline_self, state_json: str, window_no=None, imag
         # the row's "Include audio" is unticked.
         if mod.kind != "audio" and mod.audio_latent is not None:
             if row.get("use_audio", True):
-                soundtrack = _RefModAudioSentinel(mod.audio_latent)
+                soundtrack = _RefModAudioSentinel(_cleaned_audio(pipeline_self, mod.audio_latent, mod.name + " (soundtrack)")
+                                                  if row.get("clean") else mod.audio_latent)
                 soundtrack.enc = {"type": "audio"} if PROMPT_LABELS_FOR_REFMODS else None
                 audio_want = _row_label(row, "audio_label")
                 audio_groups.append([audio_want, mod.name + " (soundtrack)",
@@ -2205,6 +2208,40 @@ def _shrink_disk_put(key, latent) -> None:
             os.remove(oldest)
     except Exception:
         _log("could not keep a shrunk RefMod on disk (it is still used):\n" + traceback.format_exc())
+
+
+def _cleaned_audio(pipeline_self, latent, what: str):
+    """1.5.2, "Remove background" on an armed mod: its audio (an audio mod, or a picture or video mod's soundtrack)
+    with background music and noise taken out, for this generation only; the mod itself is unchanged. Done once per
+    sound and kept with the shrunk mods (same folder, same 2 GB limit). On any failure the original is used."""
+    import hashlib
+    try:
+        data = latent.detach().to("cpu").contiguous()
+        digest = hashlib.blake2b(digest_size=20)
+        digest.update(str(("clean", tuple(data.shape), str(data.dtype))).encode())
+        digest.update(data.view(torch.uint8).numpy().tobytes())
+        key = "clean_" + digest.hexdigest()
+        cached = _SHRINK_CACHE.get(key)
+        if cached is None:
+            cached = _shrink_disk_get(key)
+        if cached is None:
+            _log(f"'{what}': removing background music / noise (once; kept for next time)")
+            waveform = _clean_waveform(_decode_audio_latent(pipeline_self, latent), _log)
+            cached = _encode_ref_audio(pipeline_self, waveform).to(latent.dtype).cpu()
+            if cached.shape[-1] != latent.shape[-1]:
+                cached = (cached[..., :latent.shape[-1]] if cached.shape[-1] > latent.shape[-1]
+                          else F.pad(cached, (0, latent.shape[-1] - cached.shape[-1])))
+            _shrink_disk_put(key, cached)
+        else:
+            _log(f"'{what}': background music / noise removed (kept from before)")
+        _SHRINK_CACHE[key] = cached
+        _SHRINK_CACHE.move_to_end(key)
+        while len(_SHRINK_CACHE) > _SHRINK_CACHE_MAX:
+            _SHRINK_CACHE.popitem(last=False)
+        return cached.to(latent.device)
+    except Exception:
+        _log(f"could not remove the background from {what!r}; using it as it is:\n" + traceback.format_exc())
+        return latent
 
 
 def _resize_picture(pipeline_self, picture, height, width):

@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.5.2] — 2026-12-05
+
+- **Remove background**, per armed mod on the Arm page: its sound is sent with the background music and noise taken
+  out, voices kept (Wan2GP's own separator, as in the Library's Clean audio). For audio mods and for picture and video
+  mods' saved soundtracks. The mod itself doesn't change: the cleaned sound is made once, when a generation first uses
+  it, and kept with the shrunk mods. Showrunner, Deepy and API tasks get it too when they use the armed mods.
+- **Sound options on the card** for picture and video mods with a saved soundtrack: **Its sound** (sent or left out)
+  and, while it's sent, **Remove background**; the soundtrack's label is under **More** while it's sent.
+
 ## [1.5.1] — 2026-12-01
 
 - **↻ Refresh** on the Arm page (Studio and the Generator page panels): reloads the mod list and packs, so mods made

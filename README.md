@@ -75,6 +75,8 @@ for each mod. Studio and the panels always show the same armed mods.
   **Arm**, or right-click one to arm it straight away.
 - **Label** offers the places that kind actually has (Picture 1, Picture 2–5…) and moves the mod there. Dragging a
   card onto another swaps their places; right-click a card to move it, turn it off or remove it.
+- Picture and video mods with a saved soundtrack show **Its sound** on their card; while it's sent, and on audio
+  mods, **Remove background** takes out music and noise (voices kept) for generations, without changing the mod.
 - In Studio, drag Library cards onto the **Arm** tab, or right-click one in the Library, to arm it. The Arm tab
   switches between **MiniMax H3** and **Flux**.
 - The older row controls are under **Classic controls**. **Settings → Generator page panels** chooses whether the
