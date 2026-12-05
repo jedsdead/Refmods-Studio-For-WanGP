@@ -1,9 +1,10 @@
 # Changelog
 
-## [1.5.4] — 2026-12-05
+## [1.5.5] — 2026-12-05
 
-- **Classic controls are roomier**: wider columns, more space between controls, taller boxes, a line between rows
-  and a highlight on the row under the pointer.
+- **Classic controls are back to full rows**, as they were before the compact layout: each mod's controls have their
+  own labels, Strength and Influence are sliders, and Send as, Include audio, the soundtrack's label, Remove
+  background and On sit in a column at the end of the row.
 
 ## [1.5.3] — 2026-12-05
 

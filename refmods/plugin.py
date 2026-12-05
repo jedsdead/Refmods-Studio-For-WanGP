@@ -516,27 +516,9 @@ def _label_number(value):
 SEND_AS_UI = [("Separate pictures", "pictures"), ("One video", "video"), ("Contact sheet", "sheet")]
 SEND_AS_SHORT = [("pictures", "pictures"), ("one video", "video"), ("contact sheet", "sheet")]
 
-# Refmods Studio: the compact panel's columns (heading, scale, min width).
-ROW_COLUMNS = (("Mod", 4, 240), ("Strength", 1, 104), ("Label", 1, 150), ("Send as", 1, 170),
-               ("Sound", 1, 84), ("Soundtrack", 1, 150), ("Influence", 1, 104), ("No bg", 0, 76), ("On", 0, 56))
-# The widgets per row, in order (ROW_WIDTH): mod, strength, send as, sound, label, soundtrack label, influence, on,
-# clean. "No bg" (Remove background) is shown before On but stored last.
-
 PANEL_CSS = """<style>
-.rs-panel .rs-row { gap: 14px !important; align-items: center; flex-wrap: nowrap !important; padding: 8px 6px !important;
-    border-bottom: 1px solid var(--border-color-primary); }
-.rs-panel .rs-row:not(.rs-head):hover { background: var(--background-fill-secondary); }
-.rs-panel .rs-head { border-bottom-width: 2px; padding-bottom: 6px !important; }
-.rs-panel .rs-row > div { min-width: 0 !important; }
-.rs-panel .rs-row .block, .rs-panel .rs-row .form { padding: 0 !important; border: 0 !important;
-  background: transparent !important; box-shadow: none !important; }
-.rs-panel .rs-row input[type=number] { padding: 6px 8px !important; }
-.rs-panel .rs-row input, .rs-panel .rs-row .wrap { min-height: 36px; }
-.rs-panel .rs-heading { font-size: 12px; font-weight: 600; opacity: .8; }
 .rs-panel .rs-packrow { gap: 6px !important; align-items: center; flex-wrap: wrap; }
 .rs-panel .rs-hidden { display: none !important; }
-.rs-panel input[type=number] { border: 1px solid var(--border-color-primary) !important;
-    border-radius: var(--radius-sm); padding: 6px 8px !important; max-width: 104px; }
 .rs-panel .rs-packrow > button { flex: none !important; min-width: max-content !important; }
 </style>"""
 
@@ -1657,53 +1639,29 @@ class MiniMaxH3RefModsPlugin(WAN2GPPlugin):
             gr.Markdown(f"**{label}**" + (" -- a start image, Continue Video or your own references "
                                            "take the first label numbers." if kind == "image" else ""))
             kind_rows, kind_ui = [], []
-            # Refmods Studio: one compact line per mod, under column headings.
-            # Each control sits in a fixed column so a hidden one (Send as on a
-            # single picture, Sound on a mod without one) keeps its space and
-            # the columns stay lined up.
-            columns = [c for c in ROW_COLUMNS if kind != "audio" or c[0] in ("Mod", "Strength", "Label", "No bg", "On")]
-            with gr.Row(elem_classes="rs-row rs-head"):
-                for heading, scale, width in columns:
-                    with gr.Column(scale=scale, min_width=width):
-                        gr.HTML(f"<span class='rs-heading'>{heading}</span>")
+            # 1.5.4: back to the full rows (labelled controls), as before the compact layout of 0.4.0.
             for i in range(count):
-                with gr.Row(visible=i == 0, elem_classes="rs-row") as row_ui:
-                    with gr.Column(scale=ROW_COLUMNS[0][1], min_width=ROW_COLUMNS[0][2]):
-                        mdd = gr.Dropdown(choices=_mod_choices(kind), value=NONE_CHOICE, show_label=False,
-                                          container=False, label=f"{kind.capitalize()} mod {i + 1}")
-                    with gr.Column(scale=ROW_COLUMNS[1][1], min_width=ROW_COLUMNS[1][2]):
-                        strength = gr.Number(value=1.0, minimum=0.0, maximum=2.0, step=0.05, show_label=False,
-                                             container=False, label="Strength")
-                    with gr.Column(scale=ROW_COLUMNS[2][1], min_width=ROW_COLUMNS[2][2]):
-                        # fork.27: the prompt label this mod gets (Auto = next free).
-                        label_dd = gr.Dropdown(choices=_label_choices(kind), value=AUTO_LABEL, show_label=False,
-                                               container=False, label="Label", visible=False)
-                    with gr.Column(scale=ROW_COLUMNS[3][1], min_width=ROW_COLUMNS[3][2],
-                                   visible=kind != "audio"):
-                        as_video = gr.Dropdown(choices=SEND_AS_SHORT, value="pictures", show_label=False,
-                                               container=False, label="Send as",
-                                               visible=False)   # fork.38 (was a checkbox)
-                    with gr.Column(scale=ROW_COLUMNS[4][1], min_width=ROW_COLUMNS[4][2],
-                                   visible=kind != "audio"):
-                        use_audio = gr.Checkbox(True, label="use", container=False, visible=False)
-                    with gr.Column(scale=ROW_COLUMNS[5][1], min_width=ROW_COLUMNS[5][2],
-                                   visible=kind != "audio"):
-                        audio_label_dd = gr.Dropdown(choices=_label_choices("audio"), value=AUTO_LABEL,
-                                                     show_label=False, container=False,
-                                                     label="Soundtrack label", visible=False)
+                with gr.Row(visible=i == 0) as row_ui:
+                    mdd = gr.Dropdown(choices=_mod_choices(kind), value=NONE_CHOICE,
+                                      label=f"{kind.capitalize()} mod {i + 1}", scale=4)
+                    strength = gr.Slider(0.0, 2.0, value=1.0, step=0.01, label="Strength",
+                                         scale=3, min_width=200)
                     # 1.1: Influence (visual mods only; audio rows have no per-reference timestep).
-                    with gr.Column(scale=ROW_COLUMNS[6][1], min_width=ROW_COLUMNS[6][2],
-                                   visible=kind != "audio"):
-                        influence = gr.Number(value=INFLUENCE_DEFAULT, minimum=0, maximum=100, step=5,
-                                              precision=0, show_label=False, container=False,
-                                              label="Influence")
-                    # 1.5.3: the sound sent with background music / noise removed (audio mods, and soundtracks
-                    # while they're sent).
-                    with gr.Column(scale=ROW_COLUMNS[7][1], min_width=ROW_COLUMNS[7][2]):
-                        clean_box = gr.Checkbox(False, show_label=False, container=False, visible=False,
-                                                label="Remove background music / noise (voices kept)")
-                    with gr.Column(scale=ROW_COLUMNS[8][1], min_width=ROW_COLUMNS[8][2]):
-                        on_box = gr.Checkbox(True, show_label=False, container=False, label="On")
+                    influence = gr.Slider(0, 100, value=INFLUENCE_DEFAULT, step=5, label="Influence",
+                                          scale=3, min_width=200, visible=kind != "audio")
+                    # fork.27: the prompt label this mod gets (Auto = next free).
+                    label_dd = gr.Dropdown(choices=_label_choices(kind), value=AUTO_LABEL,
+                                           label="Label", visible=False, scale=2, min_width=130)
+                    with gr.Column(scale=2, min_width=170):
+                        as_video = gr.Dropdown(choices=SEND_AS_UI, value="pictures", label="Send as",
+                                               visible=False)   # fork.38 (was a checkbox)
+                        use_audio = gr.Checkbox(True, label="Include audio", visible=False)
+                        audio_label_dd = gr.Dropdown(choices=_label_choices("audio"), value=AUTO_LABEL,
+                                                     label="Soundtrack label", visible=False)
+                        # 1.5.3: the sound sent with background music / noise removed (audio mods, and
+                        # soundtracks while they're included).
+                        clean_box = gr.Checkbox(False, label="Remove background (music / noise)", visible=False)
+                        on_box = gr.Checkbox(True, label="On")
                 kind_rows.append((mdd, strength, as_video, use_audio, label_dd, audio_label_dd, influence, on_box,
                                   clean_box))
                 kind_ui.append(row_ui)
