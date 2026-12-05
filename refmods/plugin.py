@@ -517,23 +517,26 @@ SEND_AS_UI = [("Separate pictures", "pictures"), ("One video", "video"), ("Conta
 SEND_AS_SHORT = [("pictures", "pictures"), ("one video", "video"), ("contact sheet", "sheet")]
 
 # Refmods Studio: the compact panel's columns (heading, scale, min width).
-ROW_COLUMNS = (("Mod", 4, 160), ("Strength", 1, 76), ("Label", 1, 110), ("Send as", 1, 130),
-               ("Sound", 1, 74), ("Soundtrack", 1, 120), ("Influence", 1, 76), ("No bg", 0, 64), ("On", 0, 44))
+ROW_COLUMNS = (("Mod", 4, 240), ("Strength", 1, 104), ("Label", 1, 150), ("Send as", 1, 170),
+               ("Sound", 1, 84), ("Soundtrack", 1, 150), ("Influence", 1, 104), ("No bg", 0, 76), ("On", 0, 56))
 # The widgets per row, in order (ROW_WIDTH): mod, strength, send as, sound, label, soundtrack label, influence, on,
 # clean. "No bg" (Remove background) is shown before On but stored last.
 
 PANEL_CSS = """<style>
-.rs-panel .rs-row { gap: 6px !important; align-items: center; flex-wrap: nowrap !important; }
+.rs-panel .rs-row { gap: 14px !important; align-items: center; flex-wrap: nowrap !important; padding: 8px 6px !important;
+    border-bottom: 1px solid var(--border-color-primary); }
+.rs-panel .rs-row:not(.rs-head):hover { background: var(--background-fill-secondary); }
+.rs-panel .rs-head { border-bottom-width: 2px; padding-bottom: 6px !important; }
 .rs-panel .rs-row > div { min-width: 0 !important; }
 .rs-panel .rs-row .block, .rs-panel .rs-row .form { padding: 0 !important; border: 0 !important;
   background: transparent !important; box-shadow: none !important; }
-.rs-panel .rs-row input[type=number] { padding: 4px 6px !important; }
-.rs-panel .rs-head { margin-bottom: -4px; }
-.rs-panel .rs-heading { font-size: 11px; opacity: .75; }
+.rs-panel .rs-row input[type=number] { padding: 6px 8px !important; }
+.rs-panel .rs-row input, .rs-panel .rs-row .wrap { min-height: 36px; }
+.rs-panel .rs-heading { font-size: 12px; font-weight: 600; opacity: .8; }
 .rs-panel .rs-packrow { gap: 6px !important; align-items: center; flex-wrap: wrap; }
 .rs-panel .rs-hidden { display: none !important; }
 .rs-panel input[type=number] { border: 1px solid var(--border-color-primary) !important;
-    border-radius: var(--radius-sm); padding: 4px 6px !important; max-width: 76px; }
+    border-radius: var(--radius-sm); padding: 6px 8px !important; max-width: 104px; }
 .rs-panel .rs-packrow > button { flex: none !important; min-width: max-content !important; }
 </style>"""
 

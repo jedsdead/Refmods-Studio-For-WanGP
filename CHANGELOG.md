@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.5.4] — 2026-12-05
+
+- **Classic controls are roomier**: wider columns, more space between controls, taller boxes, a line between rows
+  and a highlight on the row under the pointer.
+
 ## [1.5.3] — 2026-12-05
 
 - **Remove background in Classic controls**: a **No bg** box on each row, shown for audio mods and for mods whose
