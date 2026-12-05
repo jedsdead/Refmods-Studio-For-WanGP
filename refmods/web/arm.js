@@ -453,12 +453,7 @@
       }
       if (i < 0) return;
       const r = S.rows[i];
-      if (k === "clean") {
-        if (t.checked) r.clean = true; else delete r.clean;
-        S.lastEdit = Date.now(); render();
-        send({ op: "clean", mod: r.mod, on: t.checked });
-        return;
-      }
+      if (k === "clean") { edit(() => { if (t.checked) r.clean = true; else delete r.clean; }, true); return; }
       edit(() => {
         if (k === "on") { if (t.checked) delete r.on; else r.on = false; }
         else if (k === "strength") r.strength = +t.value;

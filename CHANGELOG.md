@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.5.3] — 2026-12-05
+
+- **Remove background in Classic controls**: a **No bg** box on each row, shown for audio mods and for mods whose
+  soundtrack is sent. It's the same setting as the Arm page's **Remove background**, so the two stay in sync, and
+  it's now kept in packs (Save as pack) and in saved generation settings.
+
 ## [1.5.2] — 2026-12-05
 
 - **Remove background**, per armed mod on the Arm page: its sound is sent with the background music and noise taken

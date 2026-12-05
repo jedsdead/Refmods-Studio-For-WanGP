@@ -526,7 +526,7 @@ def upload_path(token):
 # -- packs ---------------------------------------------------------------------------------
 
 PACK_FIELDS = ("mod", "role", "strength", "on", "as_video", "send_as", "use_audio", "label", "audio_label",
-               "parts", "sheet", "influence_pct")
+               "parts", "sheet", "influence_pct", "clean")
 CHARACTER_FIELDS = ("kind", "name", "gender", "age", "ethnicity", "height", "build", "hairstyle", "haircolor",
                     "eyecolor", "clothing", "details", "accent")
 

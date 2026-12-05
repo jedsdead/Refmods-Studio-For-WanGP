@@ -150,7 +150,6 @@ def _folder_choices():
 
 
 ARMED_PACKS_KEY = "_refmods_packs"   # session state: the packs armed in the panel, for the builder
-CLEAN_KEY = "_refmods_clean"   # 1.5.2, session state: armed mods whose sound is sent with the background removed
 
 
 def _armed_packs(state) -> list:
@@ -323,7 +322,7 @@ def _source_file_count(meta, which):
 # Fork panel. Values per picker row: mod, strength, "Send as one video",
 # "Include audio", prompt label, soundtrack's prompt label, then (1.1) Influence
 # (0..100, 100 = the model's default) and On (a mod switched off stays in its row).
-ROW_WIDTH = 8
+ROW_WIDTH = 9   # 1.5.3: + "Remove background" (clean)
 INFLUENCE_DEFAULT = 100
 # Panel-wide controls after the mod rows: picture mode, N, video mode, N,
 # fit to output, mods in phase 2, shrink method, video mods on sliding windows,
@@ -378,7 +377,9 @@ def _row_restore_updates(row, kind):
                       value=_label_number(row.get("label")) or AUTO_LABEL),
             gr.update(visible=has_audio and use_audio, value=_label_number(row.get("audio_label")) or AUTO_LABEL),
             gr.update(value=_influence_pct(row.get("influence_pct"))),
-            gr.update(value=row.get("on", True) is not False)]
+            gr.update(value=row.get("on", True) is not False),
+            gr.update(visible=bool(meta) and (meta.get("kind") == "audio" or (has_audio and use_audio)),
+                      value=bool(row.get("clean")))]
 
 
 def _influence_pct(value):
@@ -476,6 +477,17 @@ def _as_video_label_update(on, name, key=None):
     return gr.update(choices=_label_choices("video" if _send_as(on) == "video" else "image"), value=value)
 
 
+def _clean_box_update(name, include_audio, key=None, fresh=False):
+    """1.5.3: the row's "Remove background" box: shown for an audio mod, or a mod whose soundtrack is sent.
+    A newly picked mod starts unticked (unless a restore is setting it)."""
+    meta = _row_meta(name, 1.0)
+    show = bool(meta) and (meta.get("kind") == "audio" or (bool(meta.get("has_audio")) and bool(include_audio)))
+    if not fresh:
+        return gr.update(visible=show)
+    pending = _pending_row(key, name) if key is not None else None
+    return gr.update(visible=show, value=bool(pending and pending.get("clean")))
+
+
 def _soundtrack_label_update(include_audio, name):
     """The soundtrack's label dropdown: shown while the row's mod has a
     soundtrack and "Include audio" is ticked."""
@@ -489,7 +501,7 @@ def _cleared_row_updates():
     return [gr.update(value=NONE_CHOICE), gr.update(value=1.0),
             gr.update(value="pictures", visible=False), gr.update(value=True, visible=False),
             gr.update(value=AUTO_LABEL, visible=False), gr.update(value=AUTO_LABEL, visible=False),
-            gr.update(value=INFLUENCE_DEFAULT), gr.update(value=True)]
+            gr.update(value=INFLUENCE_DEFAULT), gr.update(value=True), gr.update(value=False, visible=False)]
 
 
 def _label_number(value):
@@ -506,7 +518,9 @@ SEND_AS_SHORT = [("pictures", "pictures"), ("one video", "video"), ("contact she
 
 # Refmods Studio: the compact panel's columns (heading, scale, min width).
 ROW_COLUMNS = (("Mod", 4, 160), ("Strength", 1, 76), ("Label", 1, 110), ("Send as", 1, 130),
-               ("Sound", 1, 74), ("Soundtrack", 1, 120), ("Influence", 1, 76), ("On", 0, 44))
+               ("Sound", 1, 74), ("Soundtrack", 1, 120), ("Influence", 1, 76), ("No bg", 0, 64), ("On", 0, 44))
+# The widgets per row, in order (ROW_WIDTH): mod, strength, send as, sound, label, soundtrack label, influence, on,
+# clean. "No bg" (Remove background) is shown before On but stored last.
 
 PANEL_CSS = """<style>
 .rs-panel .rs-row { gap: 6px !important; align-items: center; flex-wrap: nowrap !important; }
@@ -538,7 +552,7 @@ def _rows_payload(values, keep_off=False):
     A row switched off is left out, or kept with "on": False (keep_off, for packs)."""
     rows = []
     for i in range(0, len(values) - ROW_WIDTH + 1, ROW_WIDTH):
-        name, strength, as_video, use_audio, label, audio_label, influence, on = values[i:i + ROW_WIDTH]
+        name, strength, as_video, use_audio, label, audio_label, influence, on, clean = values[i:i + ROW_WIDTH]
         try:
             strength = float(strength)
         except (TypeError, ValueError):
@@ -559,6 +573,8 @@ def _rows_payload(values, keep_off=False):
                 row["influence_pct"] = _influence_pct(influence)
             if on is False:
                 row["on"] = False
+            if clean:
+                row["clean"] = True   # 1.5.3: background music / noise removed (patches)
             rows.append(row)
     return rows
 
@@ -913,22 +929,11 @@ def _pack_influence(rows, packs):
     return out
 
 
-def _clean_names(state):
-    names = (state or {}).get(CLEAN_KEY) if isinstance(state, dict) else None
-    return set(names) if isinstance(names, (list, set, tuple)) else set()
-
-
-def _apply_clean(rows, state):
-    """1.5.2: rows whose mod has "Remove background" on carry "clean": True (patches cleans the sound)."""
-    names = _clean_names(state)
-    return [dict(r, clean=True) if r.get("mod") in names else r for r in rows] if names else rows
-
-
 def _arm_mirror(state, row_vals, control_vals, shared):
     """1.2: everything the Arm pages (Studio's, and the one in this panel) show, as JSON, kept in a hidden
     box on the page: the rows as set (switched-off ones too), the armed packs, the panel options, the
     share box, the labels and the counts."""
-    rows = _apply_clean(_rows_payload(row_vals, keep_off=True), state)
+    rows = _rows_payload(row_vals, keep_off=True)
     on_rows = [r for r in rows if r.get("on", True) is not False]
     tuples = [(r["mod"], r["strength"], r.get("send_as") or ("video" if r.get("as_video") else "pictures"),
                r.get("use_audio", True), r.get("label"), r.get("audio_label")) for r in on_rows]
@@ -1267,9 +1272,6 @@ class MiniMaxH3RefModsPlugin(WAN2GPPlugin):
             n_rows = IMAGE_ROWS + VIDEO_ROWS + AUDIO_ROWS
             row_vals = vals[:n_rows * ROW_WIDTH]
             rows = _pack_influence(_rows_payload(row_vals), _armed_packs(state))   # 1.2: a pack's own Influence
-            if isinstance(state, dict) and CLEAN_KEY in state:   # 1.5.2: forget mods no longer armed
-                state[CLEAN_KEY] = sorted(_clean_names(state) & {r["mod"] for r in _rows_payload(row_vals, keep_off=True)})
-            rows = _apply_clean(rows, state)
             payload = {"rows": rows, "retention": 1.0, "scramble_seed": -1, "curve": None,
                        **_stack_payload(*vals[n_rows * ROW_WIDTH:n_rows * ROW_WIDTH + STACK_CONTROLS])}
             extras = vals[n_rows * ROW_WIDTH + STACK_CONTROLS:]   # fork.47: the "also use these" box
@@ -1500,14 +1502,7 @@ class MiniMaxH3RefModsPlugin(WAN2GPPlugin):
                         except (TypeError, ValueError):
                             pack["influence"] = 100
                 state[ARMED_PACKS_KEY] = packs
-            if op == "clean" and isinstance(state, dict) and cmd.get("mod"):
-                names = _clean_names(state)
-                if cmd.get("on"):
-                    names.add(str(cmd["mod"]))
-                else:
-                    names.discard(str(cmd["mod"]))
-                state[CLEAN_KEY] = sorted(names)
-            if op in ("pack", "refresh", "clean"):
+            if op in ("pack", "refresh"):
                 out = apply_selection(state, *vals)
                 return out + [gr.update(), gr.update()]
             return nothing
@@ -1663,7 +1658,7 @@ class MiniMaxH3RefModsPlugin(WAN2GPPlugin):
             # Each control sits in a fixed column so a hidden one (Send as on a
             # single picture, Sound on a mod without one) keeps its space and
             # the columns stay lined up.
-            columns = [c for c in ROW_COLUMNS if kind != "audio" or c[0] in ("Mod", "Strength", "Label", "On")]
+            columns = [c for c in ROW_COLUMNS if kind != "audio" or c[0] in ("Mod", "Strength", "Label", "No bg", "On")]
             with gr.Row(elem_classes="rs-row rs-head"):
                 for heading, scale, width in columns:
                     with gr.Column(scale=scale, min_width=width):
@@ -1699,9 +1694,15 @@ class MiniMaxH3RefModsPlugin(WAN2GPPlugin):
                         influence = gr.Number(value=INFLUENCE_DEFAULT, minimum=0, maximum=100, step=5,
                                               precision=0, show_label=False, container=False,
                                               label="Influence")
+                    # 1.5.3: the sound sent with background music / noise removed (audio mods, and soundtracks
+                    # while they're sent).
                     with gr.Column(scale=ROW_COLUMNS[7][1], min_width=ROW_COLUMNS[7][2]):
+                        clean_box = gr.Checkbox(False, show_label=False, container=False, visible=False,
+                                                label="Remove background music / noise (voices kept)")
+                    with gr.Column(scale=ROW_COLUMNS[8][1], min_width=ROW_COLUMNS[8][2]):
                         on_box = gr.Checkbox(True, show_label=False, container=False, label="On")
-                kind_rows.append((mdd, strength, as_video, use_audio, label_dd, audio_label_dd, influence, on_box))
+                kind_rows.append((mdd, strength, as_video, use_audio, label_dd, audio_label_dd, influence, on_box,
+                                  clean_box))
                 kind_ui.append(row_ui)
                 mdd.change(fn=lambda name, _kind=kind, _key=(kind, i): _row_boxes_update(name, _kind, _key),
                            inputs=[mdd], outputs=[as_video, use_audio, label_dd, audio_label_dd],
@@ -1713,6 +1714,10 @@ class MiniMaxH3RefModsPlugin(WAN2GPPlugin):
                 if kind != "audio":
                     use_audio.change(fn=_soundtrack_label_update, inputs=[use_audio, mdd],
                                      outputs=[audio_label_dd], queue=False)
+                    use_audio.change(fn=lambda on, name: _clean_box_update(name, on), inputs=[use_audio, mdd],
+                                     outputs=[clean_box], queue=False)
+                mdd.change(fn=lambda name, _key=(kind, i): _clean_box_update(name, True, _key, fresh=True),
+                           inputs=[mdd], outputs=[clean_box], queue=False)
             with gr.Row():
                 add_btn = gr.Button(f"➕ Add {kind} mod", size="sm", scale=0, min_width=150)
                 remove_btn = gr.Button("➖ Remove last", size="sm", scale=0, min_width=150)
