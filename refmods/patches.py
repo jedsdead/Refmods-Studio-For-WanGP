@@ -867,6 +867,9 @@ def install_patches() -> Optional[str]:
             _place_refmod_ref(self, image, refs,
                               {"kind": "image", "latent_h": latent.shape[-2], "latent_w": latent.shape[-1]})
             return
+        if isinstance(image, _RefModVideoSentinel) and getattr(image, "aligned_ref", False):
+            # 1.5.6: put here on purpose (aligned guide, see _inject_refmods): a whole video reference.
+            return patched_add_video_reference(self, image, None, None, presentation, visual_latents, None, refs)
         if isinstance(image, _RefModVideoSentinel):
             # A video-kind RefMod arriving on the *image* reference path. This
             # plugin never puts one there -- something else moved it, e.g. the
@@ -1799,7 +1802,8 @@ def _inject_refmods(pipeline_self, kwargs: dict, state_json: str) -> dict:
     video_prompt_type = str(kwargs.get("video_prompt_type") or "")
     audio_prompt_type = str(kwargs.get("audio_prompt_type") or "")
     live_img = len(kwargs.get("input_ref_images") or [])
-    live_vid = ((kwargs.get("input_frames") is not None and "V" in video_prompt_type)
+    aligned = _aligned_guide(kwargs)
+    live_vid = ((kwargs.get("input_frames") is not None and "V" in video_prompt_type and not aligned)
                 + (kwargs.get("input_frames2") is not None and "+" in video_prompt_type)
                 + (kwargs.get("input_frames3") is not None and "*" in video_prompt_type))
     live_aud = ((kwargs.get("audio_guide") is not None and "A" in audio_prompt_type)
@@ -1815,7 +1819,16 @@ def _inject_refmods(pipeline_self, kwargs: dict, state_json: str) -> dict:
         _warn_image_reference_cap(pipeline_self, kwargs, len(image_sentinels))
 
     native_videos = []
-    if video_sentinels:
+    if video_sentinels and aligned:
+        # 1.5.6: with the aligned guide, generate() ignores the reference-video slots, so video mods go in through
+        # the image-reference list instead; the image hook adds them as whole video references (labels intact).
+        for sentinel in video_sentinels:
+            sentinel.aligned_ref = True
+        kwargs["input_ref_images"] = list(kwargs.get("input_ref_images") or []) + list(video_sentinels)
+        native_videos = list(video_sentinels)
+        _log(f"aligned guide (Use Control Video as Aligned Guide): {len(video_sentinels)} video-kind RefMod(s) "
+             f"added as reference videos alongside it")
+    elif video_sentinels:
         remaining = list(video_sentinels)
         if remaining and kwargs.get("input_frames") is None:
             kwargs["input_frames"] = remaining.pop(0)
@@ -2077,6 +2090,14 @@ def _warn_image_reference_cap(pipeline_self, kwargs, added) -> None:
          f"result is poor.")
 
 
+def _aligned_guide(kwargs) -> bool:
+    """1.5.6: "Use Control Video as Aligned Guide" (VU2, for LoRAs such as BFS Character Swap). The control video is
+    then a keyframe on the output's own frames, not a reference video: it isn't numbered, and generate() skips every
+    reference-video slot (video_sources), so video mods can't ride input_frames2 / input_frames3 there."""
+    video_prompt_type = str(kwargs.get("video_prompt_type") or "")
+    return "V" in video_prompt_type and "2" in video_prompt_type and kwargs.get("input_frames") is not None
+
+
 def _label_offsets(kwargs, later_window, stable, ref2va):
     """How many labels of each kind the generation's own inputs take ahead of
     the mods: start/end frames (a sliding window's carried-over frame takes
@@ -2093,7 +2114,8 @@ def _label_offsets(kwargs, later_window, stable, ref2va):
     if not ref2va:
         return {"image": images, "video": 0, "audio": 0}
     return {"image": images + len(kwargs.get("input_ref_images") or []),
-            "video": ((kwargs.get("input_frames") is not None and "V" in video_prompt_type)
+            "video": ((kwargs.get("input_frames") is not None and "V" in video_prompt_type
+                       and not _aligned_guide(kwargs))   # 1.5.6: the aligned guide isn't a numbered video
                       + (kwargs.get("input_frames2") is not None and "+" in video_prompt_type)
                       + (kwargs.get("input_frames3") is not None and "*" in video_prompt_type)),
             "audio": ((kwargs.get("audio_guide") is not None and "A" in audio_prompt_type)

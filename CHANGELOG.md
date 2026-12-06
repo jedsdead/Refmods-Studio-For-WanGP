@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.5.6] — 2026-12-06
+
+- **Video mods work with "Use Control Video as Aligned Guide"** (the BFS Character Swap / Head Swap presets). With the
+  aligned guide, WanGP skips its reference-video slots, so video mods put there were logged as injected but never
+  reached the model. They now go in as reference videos alongside the guide, with their labels.
+- The aligned guide isn't counted as `<Video 1>` any more when numbering mods: it isn't a numbered video, so video
+  mods start at `<Video 1>` as the prompt expects.
+
 ## [1.5.5] — 2026-12-05
 
 - **Classic controls are back to full rows**, as they were before the compact layout: each mod's controls have their
