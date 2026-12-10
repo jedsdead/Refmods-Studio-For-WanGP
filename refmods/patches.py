@@ -366,7 +366,7 @@ class _RefModVideoSentinel:
     [C, T, H, W] shape derived from the latent's own dims (undoing the video
     VAE's causal 4:1 temporal compression and 16x spatial downsampling), not
     real pixel data (there is none for a RefMod)."""
-    __slots__ = ("latent", "hide_ref", "enc", "is_stack", "max_short", "picture_encs", "influence")
+    __slots__ = ("latent", "hide_ref", "enc", "is_stack", "max_short", "picture_encs", "influence", "aligned_ref")
 
     def __init__(self, latent: torch.Tensor):
         self.latent = latent
@@ -549,7 +549,7 @@ def _gen_state(pipeline_self) -> dict:
     return state if isinstance(state, dict) else _reset_gen_state(pipeline_self)
 
 
-def _place_refmod_ref(pipeline_self, sentinel, refs, entry) -> None:
+def _place_refmod_ref(pipeline_self, sentinel, refs, entry, visual_latents=None) -> None:
     """Place one RefMod's `refs` entry. The matching latent has already been
     appended by the caller, in natural order.
 
@@ -568,7 +568,13 @@ def _place_refmod_ref(pipeline_self, sentinel, refs, entry) -> None:
     if state["phase"] == 1:
         state["refs"] = refs
         if getattr(sentinel, "hide_ref", False):
-            state["hidden"].append((len(refs), entry))
+            # 1.5.7: with reference compression on, generate() checks that the references and their latents line
+            # up before _prepare_condition_rows; a hidden mod's latent waits with its entry until both go back in.
+            latent = None
+            if (visual_latents is not None and entry.get("kind") != "audio" and visual_latents
+                    and getattr(pipeline_self, "reference_drop", None) is not None):
+                latent = visual_latents.pop()
+            state["hidden"].append((len(refs), entry, latent))
             return
     else:
         state["refs2"] = refs
@@ -583,7 +589,7 @@ def _note_refs(pipeline_self, refs) -> None:
     state["refs" if state["phase"] == 1 else "refs2"] = refs
 
 
-def _restore_hidden_refs(pipeline_self, visual_latents, audio_latents) -> None:
+def _restore_hidden_refs(pipeline_self, visual_latents, audio_latents, keyframe_count=0) -> None:
     """Called from _prepare_condition_rows. On the first call of a generate()
     (end of phase 1, just past the cap check), reinsert hidden entries at
     their original positions and append overflow mods. On a later call
@@ -602,9 +608,15 @@ def _restore_hidden_refs(pipeline_self, visual_latents, audio_latents) -> None:
             return
         # Positions were recorded among *visible* refs; each earlier insertion
         # shifts later ones by one, hence `+ i`.
-        for i, (pos, entry) in enumerate(state["hidden"]):
+        for i, (pos, entry, latent) in enumerate(state["hidden"]):
+            if latent is not None:   # 1.5.7: its latent waited too (reference compression)
+                before = sum(1 for ref in refs[:pos + i] if ref.get("kind") != "audio")
+                visual_latents.insert(keyframe_count + before, latent)
             refs.insert(pos + i, entry)
         for latent, entry in state["overflow_visual"]:
+            keep = _mod_keep(pipeline_self, latent, "video", stack=bool(entry.get("_stack")))
+            if keep is not None:
+                entry = dict(entry, keep=keep)
             visual_latents.append(latent)
             refs.append(entry)
         for latent, entry in state["overflow_audio"]:
@@ -801,6 +813,10 @@ def _install_model_def_patch() -> None:
                              f"{image_count + video_count} visual' pre-flight check "
                              f"({visual_count} visual once RefMods are counted).")
                         return None
+        if not error and inputs.get("skip_steps_cache_type") and _compress_mode(inputs.get("custom_settings")) != "off":
+            # 1.5.7: the same rule as WanGP's own reference compression
+            return ("Refmods: Compress mods cannot be combined with Step Skipping: set Step Skipping to No Skipping, "
+                    "or Compress mods (Refmods panel) to Off")
         return error
 
     FamilyHandler.validate_generative_settings = patched_validate_generative_settings
@@ -865,7 +881,8 @@ def install_patches() -> Optional[str]:
             _present_refmod(presentation, image)
             visual_latents.append(latent)
             _place_refmod_ref(self, image, refs,
-                              {"kind": "image", "latent_h": latent.shape[-2], "latent_w": latent.shape[-1]})
+                              _with_keep({"kind": "image", "latent_h": latent.shape[-2], "latent_w": latent.shape[-1]},
+                                         _mod_keep(self, latent, "image")), visual_latents)
             return
         if isinstance(image, _RefModVideoSentinel) and getattr(image, "aligned_ref", False):
             # 1.5.6: put here on purpose (aligned guide, see _inject_refmods): a whole video reference.
@@ -888,7 +905,8 @@ def install_patches() -> Optional[str]:
             _present_refmod(presentation, image)
             visual_latents.append(latent)
             _place_refmod_ref(self, image, refs,
-                              {"kind": "image", "latent_h": latent.shape[-2], "latent_w": latent.shape[-1]})
+                              _with_keep({"kind": "image", "latent_h": latent.shape[-2], "latent_w": latent.shape[-1]},
+                                         _mod_keep(self, latent, "image")), visual_latents)
             if not getattr(patched_add_image_reference, "_warned_video_as_image", False):
                 patched_add_image_reference._warned_video_as_image = True
                 _log("a video-kind RefMod was handed to the image-reference path (image/"
@@ -909,8 +927,9 @@ def install_patches() -> Optional[str]:
             _present_refmod(presentation, video)
             visual_latents.append(latent)
             _place_refmod_ref(self, video, refs,
-                              {"kind": "video", "latent_t": latent.shape[2],
-                               "latent_h": latent.shape[-2], "latent_w": latent.shape[-1], "ref_audio_t": 0})
+                              _with_keep({"kind": "video", "latent_t": latent.shape[2],
+                                          "latent_h": latent.shape[-2], "latent_w": latent.shape[-1], "ref_audio_t": 0},
+                                         _mod_keep(self, latent, "image")), visual_latents)
             return
         if isinstance(video, _RefModVideoSentinel):
             if _phase2_mods_off(self):   # fork, "Mods in phase 2: Off" (see the image hook)
@@ -921,8 +940,10 @@ def install_patches() -> Optional[str]:
             _present_refmod(presentation, video)
             visual_latents.append(latent)
             _place_refmod_ref(self, video, refs,
-                              {"kind": "video", "latent_t": latent.shape[2],
-                               "latent_h": latent.shape[-2], "latent_w": latent.shape[-1], "ref_audio_t": 0})
+                              _with_keep({"kind": "video", "latent_t": latent.shape[2],
+                                          "latent_h": latent.shape[-2], "latent_w": latent.shape[-1], "ref_audio_t": 0},
+                                         _mod_keep(self, latent, "video", stack=bool(getattr(video, "is_stack", False)))),
+                              visual_latents)
             return
         _note_refs(self, refs)
         return _orig_add_video_reference(self, video, soundtrack, fps, presentation, visual_latents,
@@ -960,21 +981,41 @@ def install_patches() -> Optional[str]:
              "to patch; audio-kind RefMods will not be available (image and video RefMods are "
              "unaffected). This Wan2GP build may not support direct audio references yet.")
 
+    # 1.5.7, "Compress mods": WanGP's reference compression turns on only with reference pictures or a reference video
+    # in the form; with only mods armed it never would, so the panel's option turns it on (its LoRA is added the same
+    # way, since WanGP asks this same method when it gathers the generation's LoRAs).
+    _orig_compresses = getattr(Pipeline, "_compresses_references", None)
+    if _orig_compresses is not None:
+        @functools.wraps(_orig_compresses)
+        def patched_compresses_references(self, custom_settings, image_mode, video_prompt_type, *extra, **extra_kwargs):
+            drop = _orig_compresses(self, custom_settings, image_mode, video_prompt_type, *extra, **extra_kwargs)
+            mode = _compress_mode(custom_settings)
+            if drop is not None or mode == "off":
+                return drop
+            settings = dict(custom_settings or {})
+            settings[H3_COMPRESSION_SETTING] = mode
+            return _orig_compresses(self, settings, image_mode, "I", *extra, **extra_kwargs)
+        Pipeline._compresses_references = patched_compresses_references
+
     _orig_prepare_condition_rows = getattr(Pipeline, "_prepare_condition_rows", None)
     if _orig_prepare_condition_rows is not None:
         @functools.wraps(_orig_prepare_condition_rows)
         def patched_prepare_condition_rows(self, visual_latents, audio_latents, generator, *args, **kwargs):
             _append_fl2va_rows(self, visual_latents, audio_latents)   # fork: FL2VA RefMods
-            _restore_hidden_refs(self, visual_latents, audio_latents)
+            keyframes_now = args[0] if args else kwargs.get("keyframes", ())
+            _restore_hidden_refs(self, visual_latents, audio_latents, len(keyframes_now or ()))
+            if kwargs.get("keeps") is not None:   # 1.5.7: reference compression, now that every mod is in place
+                kwargs["keeps"] = _rebuild_keeps(self, visual_latents, len(keyframes_now or ()), kwargs["keeps"])
             # 1.1, Influence: each reference's condition rows built at its own timestep, and the same
             # spans recorded for the DiT (see _condition_influence). `keyframes` is the 4th parameter.
             if visual_latents:
                 _INFLUENCE["spans"] = ()
             try:
                 if args:
-                    args = (_condition_influence(self, visual_latents, args[0]),) + tuple(args[1:])
+                    args = (_condition_influence(self, visual_latents, args[0], kwargs.get("keeps")),) + tuple(args[1:])
                 else:
-                    kwargs["keyframes"] = _condition_influence(self, visual_latents, kwargs.get("keyframes", ()))
+                    kwargs["keyframes"] = _condition_influence(self, visual_latents, kwargs.get("keyframes", ()),
+                                                               kwargs.get("keeps"))
             except Exception:
                 _INFLUENCE["spans"] = ()
                 _log("influence: could not set per-reference condition timesteps, so this pass keeps "
@@ -1865,7 +1906,7 @@ def _inject_refmods(pipeline_self, kwargs: dict, state_json: str) -> dict:
                 latent = _fit_phase_1(pipeline_self, sentinel, "video", latent, canvas[0], canvas[1], 100.0)
             latent = _apply_size_limits(pipeline_self, sentinel, "video", latent, *canvas)
             state["overflow_visual"].append((latent, _with_influence(sentinel, {
-                "kind": "video", "latent_t": latent.shape[2],
+                "kind": "video", "latent_t": latent.shape[2], "_stack": bool(getattr(sentinel, "is_stack", False)),
                 "latent_h": latent.shape[-2], "latent_w": latent.shape[-1], "ref_audio_t": 0})))
         if remaining:
             _log(f"{len(remaining)} video-kind RefMod(s) beyond Wan2GP's two native "
@@ -2266,6 +2307,87 @@ def _cleaned_audio(pipeline_self, latent, what: str):
         return latent
 
 
+# ── 1.5.7: WanGP's reference compression (CodecOPSD) on the mods ─────────────
+# WanGP leaves out the tokens of a reference that an H.264 encoder spends neither motion nor residual on, deciding from
+# the reference's pixels while its VAE encodes them. A mod has no pixels at generation time, so its latent is decoded
+# once and the same decision made from that; the masks are kept (memory and the shrink cache folder), so it happens
+# once per mod and size. Pictures (and a stack of pictures sent as one video) take the picture decision frame by frame,
+# a video mod the video one with the generation's share.
+_KEEP_LOGGED = {"failed": False}
+
+
+def _with_keep(entry, keep):
+    if keep is not None:
+        entry["keep"] = keep
+    return entry
+
+
+def _mod_keep(pipeline_self, latent, kind, stack=False):
+    """The tokens a mod keeps (flat bool, rows in latent order), None to keep them all."""
+    drop = getattr(pipeline_self, "reference_drop", None)
+    if drop is None or not getattr(pipeline_self, "_h3_compress_mods", False) or latent is None:
+        return None
+    try:
+        import hashlib
+        from shared import codec_pruning
+        try:
+            from models.minimax_h3.reference_compression import REFERENCE_SELECT as select
+        except Exception:
+            select = "exact"
+        tokens = (int(latent.shape[2]), int(latent.shape[-2]) // 2, int(latent.shape[-1]) // 2)
+        pictures = kind == "image" or stack or tokens[0] == 1
+        data = latent.detach().to("cpu").contiguous()
+        digest = hashlib.blake2b(digest_size=20)
+        digest.update(str(("keep", tuple(data.shape), str(data.dtype), pictures, drop, select)).encode())
+        digest.update(data.view(torch.uint8).numpy().tobytes())
+        key = "keep_" + digest.hexdigest()
+        keep = _SHRINK_CACHE.get(key)
+        if keep is None:
+            keep = _shrink_disk_get(key)
+        if keep is None:
+            if pictures:
+                frames = [codec_pruning.prune(_decode_cthw(pipeline_self, latent[:, :, j:j + 1])[:, :1], "image",
+                                              select=select).keep.reshape(1, *tokens[1:]) for j in range(tokens[0])]
+                keep = torch.cat([torch.as_tensor(f) for f in frames])
+            else:
+                keep = torch.as_tensor(codec_pruning.prune(_decode_cthw(pipeline_self, latent), "video", drop=drop,
+                                                           select=select).keep)
+            if tuple(keep.shape) != tokens:
+                raise ValueError(f"masks of {tuple(keep.shape)} tokens for a mod of {tokens}")
+            keep = keep.to(torch.uint8).reshape(-1).contiguous()
+            _shrink_disk_put(key, keep)
+        _SHRINK_CACHE[key] = keep
+        _SHRINK_CACHE.move_to_end(key)
+        while len(_SHRINK_CACHE) > _SHRINK_CACHE_MAX:
+            _SHRINK_CACHE.popitem(last=False)
+        return keep.bool()
+    except Exception:
+        if not _KEEP_LOGGED["failed"]:
+            _KEEP_LOGGED["failed"] = True
+            _log("reference compression: could not work out which parts of a mod to leave out, so it is sent "
+                 "whole (the rest of the generation is still compressed):\n" + traceback.format_exc())
+        return None
+
+
+def _rebuild_keeps(pipeline_self, visual_latents, keyframe_count, keeps):
+    """generate() lined its keeps up with the references it saw; hidden and extra mods go in after that, so line them
+    up again from the full reference list. If that can't be done, nothing is left out this pass (every reference's
+    mask is dropped too, so the transformer agrees)."""
+    state = _gen_state(pipeline_self)
+    refs = state.get("refs")
+    if refs is None:
+        return keeps
+    visual = [ref for ref in refs if ref.get("kind") != "audio"]
+    rebuilt = [None] * keyframe_count + [ref.get("keep") for ref in visual]
+    if len(rebuilt) == len(visual_latents):
+        return rebuilt
+    _log(f"reference compression: {len(visual_latents)} visual latents but {keyframe_count} keyframes + "
+         f"{len(visual)} references, so this pass sends every reference whole")
+    for ref in refs:
+        ref.pop("keep", None)
+    return None
+
+
 def _resize_picture(pipeline_self, picture, height, width):
     """A decoded picture [C, 1, H, W] resized on the graphics card (a picture is small there), else on the CPU."""
     from models.minimax_h3 import pipeline as h3_pipeline
@@ -2470,7 +2592,7 @@ def _active_refs(pipeline_self):
     return state.get("refs2") if state.get("phase") == 2 and state.get("refs2") else state.get("refs")
 
 
-def _condition_influence(pipeline_self, visual_latents, keyframes):
+def _condition_influence(pipeline_self, visual_latents, keyframes, keeps=None):
     """Both halves of Influence from one walk over the visual latents: an extended `keyframes`
     list (which _prepare_condition_rows reads positionally for each latent's "timestep") and the
     matching row spans for the DiT. When the line-up can't be confirmed, neither half happens."""
@@ -2495,9 +2617,12 @@ def _condition_influence(pipeline_self, visual_latents, keyframes):
         return keyframes
     patch_size = pipeline_self.transformer.patch_size
     extra, spans = [], []
-    offset = sum(_latent_video_rows(latent, patch_size) for latent in visual_latents[:len(kept)])
-    for timestep, latent in zip(wanted, visual_latents[len(kept):]):
-        rows = _latent_video_rows(latent, patch_size)
+    def rows_of(index, latent):   # 1.5.7: with reference compression a reference keeps only some of its rows
+        keep = keeps[index] if keeps is not None and index < len(keeps) else None
+        return int(keep.sum()) if keep is not None else _latent_video_rows(latent, patch_size)
+    offset = sum(rows_of(i, latent) for i, latent in enumerate(visual_latents[:len(kept)]))
+    for j, (timestep, latent) in enumerate(zip(wanted, visual_latents[len(kept):])):
+        rows = rows_of(len(kept) + j, latent)
         if timestep is None:
             extra.append({})
         else:
@@ -2932,8 +3057,29 @@ def _tiling_flag() -> str:
         return "~"
 
 
+H3_COMPRESSION_SETTING = "h3_reference_compression"   # = models.minimax_h3.reference_compression.H3_REFERENCE_COMPRESSION_SETTING
+
+
+def _compress_mode(custom_settings) -> str:
+    """1.5.7: the panel's "Compress mods" for a generation's settings: off / on / strong (off without armed mods)."""
+    try:
+        state_json, job = read_refmod_payload(custom_settings if isinstance(custom_settings, dict) else {})
+    except Exception:
+        return "off"
+    if job or not state_json:
+        return "off"
+    try:
+        if not (json.loads(state_json).get("rows") or []):
+            return "off"
+    except Exception:
+        return "off"
+    return _state_option(state_json, "compress", "off", ("off", "on", "strong"))
+
+
 def _set_run_options(pipeline_self, kwargs, state_json, fl2va) -> None:
     """Read this run's panel options onto the pipeline for the hooks."""
+    pipeline_self._h3_compress_mods = (not fl2va and _state_option(state_json, "compress", "off", ("off", "on", "strong"))
+                                       != "off")   # 1.5.7
     _LABEL_LOG["done"] = False
     _REFMODS_IN_USE["on"] = False
     if int(kwargs.get("window_no") or 1) <= 1:

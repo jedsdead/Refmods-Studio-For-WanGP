@@ -327,7 +327,7 @@ INFLUENCE_DEFAULT = 100
 # Panel-wide controls after the mod rows: picture mode, N, video mode, N,
 # fit to output, mods in phase 2, shrink method, video mods on sliding windows,
 # mods in phase 1 (fork.30, last so older saved orders still line up).
-STACK_CONTROLS = 9
+STACK_CONTROLS = 10   # 1.5.7: + "Compress mods"
 
 # Label dropdowns (fork.27): how far each one counts.
 LABEL_MAX = {"image": 20, "video": 9, "audio": 9}
@@ -457,7 +457,7 @@ def _panel_restore_updates(raw, keep_controls=False, source="the loaded settings
                 payload.get("video_frames_n", encframes.MAX_CLIP_FRAMES_SHOWN),
                 bool(payload.get("fit_to_output", True)), payload.get("phase2_mods", "full"),
                 payload.get("shrink_method", "reencode"), payload.get("window_mode", WINDOW_MODE_DEFAULT),
-                payload.get("phase1_mods", "fit")]
+                payload.get("phase1_mods", "fit"), payload.get("compress", "off")]
     restored = sum(len(v) for v in slots.values())
     status = (f"↺ {restored} RefMod(s) restored from {source}." if restored
               else "*No RefMods selected.*")
@@ -602,10 +602,14 @@ def _is_picture_mod(meta):
                                                     meta.get("source", ""))
 
 
+COMPRESS_UI = [("Off", "off"), ("On: still and flat areas left out", "on"),
+               ("Strong: video mods keep a tenth (effects, calm footage)", "strong")]
+
+
 def _stack_payload(stack_mode, stack_n,
                    video_mode=encframes.STACK_UP_TO_N, video_n=encframes.MAX_CLIP_FRAMES_SHOWN,
                    fit_to_output=True, phase2_mods="full", shrink_method="reencode",
-                   window_mode=WINDOW_MODE_DEFAULT, phase1_mods="fit"):
+                   window_mode=WINDOW_MODE_DEFAULT, phase1_mods="fit", compress="off"):
     """The selection payload's text-encoder fields (see patches.py's
     _build_refmod_sentinels): how many pictures of a mod sent as one video,
     and how many frames of a video mod, the text encoder is shown, plus the
@@ -632,7 +636,9 @@ def _stack_payload(stack_mode, stack_n,
             "shrink_method": shrink_method if shrink_method in ("reencode", "fast") else "reencode",
             # "Video mods on sliding windows 2, 3, ...": still / full / first.
             "window_mode": window_mode if window_mode in [v for _, v in WINDOW_MODE_CHOICES]
-            else WINDOW_MODE_DEFAULT}
+            else WINDOW_MODE_DEFAULT,
+            # 1.5.7, "Compress mods": WanGP's reference compression (CodecOPSD) on the mods too: off / on / strong.
+            "compress": compress if compress in ("off", "on", "strong") else "off"}
 
 
 def _ordered_labels(items, word):
@@ -1619,6 +1625,12 @@ class MiniMaxH3RefModsPlugin(WAN2GPPlugin):
             label="Video mods on sliding windows 2, 3, ...",
             choices=WINDOW_MODE_CHOICES, value=WINDOW_MODE_DEFAULT,
             info="Runs longer than one window only. Image and audio mods reach every window.")
+        # 1.5.7: WanGP's "Compress Control Video and Reference Frames" for the mods (and the generation's own references).
+        compress = gr.Dropdown(
+            label="Compress mods (up to x2 faster)",
+            choices=COMPRESS_UI, value="off",
+            info="Leaves out the still and flat parts of the mods, as WanGP's reference compression does. "
+                 "MiniMax H3 Ref2VA only; Step Skipping must be off.")
 
         # One slot per kind to start with; "Add" reveals the next one and
         # "Remove" clears and hides the last. Every slot is still built up
@@ -1733,7 +1745,7 @@ class MiniMaxH3RefModsPlugin(WAN2GPPlugin):
         # fork.34: what a restore (outputinfo) needs to refill this panel.
         self._panel_parts = {"folder_dd": folder_dd, "kind_ui": kind_ui_all, "shown": shown_all}
         return mod_rows, (stack_mode, stack_n, video_mode, video_n, fit_to_output, phase2_mods,
-                          shrink_method, window_mode, phase1_mods)
+                          shrink_method, window_mode, phase1_mods, compress)
 
 
     # ── Library ─────────────────────────────────────────────────────────

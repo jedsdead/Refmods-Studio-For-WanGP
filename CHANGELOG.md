@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.7] — 2026-12-10
+
+- **Compress mods**, a new panel option (Arm page Options and Classic controls): WanGP's **Compress Control Video
+  and Reference Frames** (reference compression, CodecOPSD) for the mods, for up to about twice as fast generation on
+  MiniMax H3 Ref2VA. Off, On (still and flat areas left out) or Strong (video mods keep a tenth).
+  - WanGP only offers its option when the form has reference pictures or a video, so with only mods armed it never
+    turned on; this turns it on, with its LoRA, and also covers the generation's own references.
+  - A mod has no pixels at generation time, so its latent is decoded once to decide what to leave out, as WanGP
+    does from a reference's pixels. The result is kept with the shrunk mods, so it happens once per mod and size.
+  - Like WanGP's option, it needs **Step Skipping** off; a generation with both is stopped with a message.
+  - Mods past WanGP's reference limits, Influence and the aligned guide all work with it.
+- Fixed in 1.5.6: video mods with the aligned guide could fail to go in at all.
+
 ## [1.5.6] — 2026-12-06
 
 - **Video mods work with "Use Control Video as Aligned Guide"** (the BFS Character Swap / Head Swap presets). With the

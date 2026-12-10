@@ -21,6 +21,7 @@
     ["phase1_mods", "Mods in phase 1 (two-phase)", [["fit", "fit to phase 1"], ["full", "full size"]]],
     ["phase2_mods", "Mods in phase 2 (two-phase)", [["full", "full"], ["tile", "fit to tile"], ["off", "off"]]],
     ["window_mode", "Video mods on sliding windows 2, 3…", [["still", "first frame as a still"], ["full", "whole clip"], ["first", "first window only"]]],
+    ["compress", "Compress mods (up to x2 faster; Step Skipping off)", [["off", "off"], ["on", "on"], ["strong", "strong"]]],
   ];
 
   // ---------------------------------------------------------------- the bridge to the panel
