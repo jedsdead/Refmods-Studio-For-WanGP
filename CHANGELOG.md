@@ -1,32 +1,26 @@
 # Changelog
 
-## [1.5.8] — 2026-12-10
-
-- **Compress mods works with upscaling VAEs** (MiniMax-H3-X2-Detail). Those decode at twice the size, so the mod's
-  pixels didn't match its tokens and every mod was sent whole. The decoded pixels are now brought back to the mod's
-  own size before deciding what to leave out.
-- The console now says how many tokens each mod keeps, and reports each mod sent whole, not just the first.
-
-## [1.5.7] — 2026-12-10
+## [1.6.0] — 2026-12-10
 
 - **Compress mods**, a new panel option (Arm page Options and Classic controls): WanGP's **Compress Control Video
-  and Reference Frames** (reference compression, CodecOPSD) for the mods, for up to about twice as fast generation on
-  MiniMax H3 Ref2VA. Off, On (still and flat areas left out) or Strong (video mods keep a tenth).
+  and Reference Frames** (reference compression, CodecOPSD) for the mods, on MiniMax H3 Ref2VA. Off, On (still and
+  flat areas left out) or Strong (video mods keep a tenth). A video mod run went from 32 s a step to 18 s (On) and
+  16 s (Strong).
   - WanGP only offers its option when the form has reference pictures or a video, so with only mods armed it never
-    turned on; this turns it on, with its LoRA, and also covers the generation's own references.
+    turned on; this turns it on, with its LoRA (WanGP downloads it the first time), and also covers the
+    generation's own references.
   - A mod has no pixels at generation time, so its latent is decoded once to decide what to leave out, as WanGP
-    does from a reference's pixels. The result is kept with the shrunk mods, so it happens once per mod and size.
+    does from a reference's pixels (upscaling VAEs such as X2 Detail included). The result is kept with the
+    shrunk mods, so it happens once per mod and size. The console says how many tokens each mod keeps.
   - Like WanGP's option, it needs **Step Skipping** off; a generation with both is stopped with a message.
   - Mods past WanGP's reference limits, Influence and the aligned guide all work with it.
-- Fixed in 1.5.6: video mods with the aligned guide could fail to go in at all.
-
-## [1.5.6] — 2026-12-06
-
-- **Video mods work with "Use Control Video as Aligned Guide"** (the BFS Character Swap / Head Swap presets). With the
-  aligned guide, WanGP skips its reference-video slots, so video mods put there were logged as injected but never
-  reached the model. They now go in as reference videos alongside the guide, with their labels.
-- The aligned guide isn't counted as `<Video 1>` any more when numbering mods: it isn't a numbered video, so video
-  mods start at `<Video 1>` as the prompt expects.
+- **The RefMods setting fits again.** WanGP's new compression option made MiniMax H3 Ref2VA declare five custom
+  settings of its own, the most WanGP keeps, so the RefMods one fell off the end (the "6 custom settings" warning).
+  Panel generations still worked, but plugin jobs (Create, Library tasks) and restored settings could lose it.
+  Refmods now raises WanGP's limit to fit at startup.
+- **Video mods work with "Use Control Video as Aligned Guide"** (the BFS Character Swap / Head Swap presets). With
+  the aligned guide WanGP skips its reference-video slots, so video mods put there never reached the model; they now
+  go in as reference videos alongside the guide, with their labels, and the guide isn't counted as `<Video 1>`.
 
 ## [1.5.5] — 2026-12-05
 

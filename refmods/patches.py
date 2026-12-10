@@ -694,6 +694,32 @@ _INSUFFICIENT_VISUAL_MARKER = "at least as many reference images and videos as a
 _PIKA_NEEDS_VISUAL_MARKER = "requires at least one image or video reference"
 
 
+def _wgp_modules():
+    import sys
+    return [m for m in (sys.modules.get("wgp"), sys.modules.get("__main__"))
+            if m is not None and isinstance(getattr(m, "CUSTOM_SETTINGS_MAX", None), int)]
+
+
+def _custom_settings_cap() -> int:
+    """How many custom settings Wan2GP keeps per model (wgp.CUSTOM_SETTINGS_MAX)."""
+    caps = [m.CUSTOM_SETTINGS_MAX for m in _wgp_modules()]
+    return min(caps) if caps else _CUSTOM_SETTINGS_MAX_GUESS
+
+
+def _raise_custom_settings_cap(needed: int) -> bool:
+    """1.6: let Wan2GP keep `needed` custom settings. Its form makes one hidden box per slot when it is built,
+    so this only helps before that, which is when the model catalog is first read. True when it now fits."""
+    modules = _wgp_modules()
+    if not modules:
+        return False
+    for module in modules:
+        if module.CUSTOM_SETTINGS_MAX < needed:
+            _log(f"raised Wan2GP's custom-settings limit from {module.CUSTOM_SETTINGS_MAX} to {needed}, so the "
+                 f"RefMods setting fits beside MiniMax H3's own")
+            module.CUSTOM_SETTINGS_MAX = needed
+    return True
+
+
 def _install_model_def_patch() -> None:
     """Declare our two custom_settings IDs on MiniMax H3's model definition.
 
@@ -758,10 +784,14 @@ def _install_model_def_patch() -> None:
             result["custom_settings"] = merged
             # Loud warning rather than another silent drop if Wan2GP ever
             # declares enough of its own settings to push ours past the cap.
-            if len(merged) > _CUSTOM_SETTINGS_MAX_GUESS and not getattr(patched_query_model_def, "_warned", False):
+            # 1.6: WanGP's Ref2VA now declares five settings of its own (reference compression made the fifth),
+            # so ours, the sixth, fell past the limit. Raise the limit to fit, before WanGP's form is built
+            # (the model catalog is read at startup, ahead of the form).
+            if len(merged) > _custom_settings_cap() and not _raise_custom_settings_cap(len(merged)) \
+                    and not getattr(patched_query_model_def, "_warned", False):
                 patched_query_model_def._warned = True
                 _log(f"warning: this model declares {len(merged)} custom settings and Wan2GP keeps "
-                     f"only the first {_CUSTOM_SETTINGS_MAX_GUESS}; RefMods may be ignored. "
+                     f"only the first {_custom_settings_cap()}; RefMods may be ignored. "
                      f"Please report this -- the plugin needs to claim its slot differently.")
         return result
 
