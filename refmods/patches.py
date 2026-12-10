@@ -706,20 +706,6 @@ def _custom_settings_cap() -> int:
     return min(caps) if caps else _CUSTOM_SETTINGS_MAX_GUESS
 
 
-def _raise_custom_settings_cap(needed: int) -> bool:
-    """1.6: let Wan2GP keep `needed` custom settings. Its form makes one hidden box per slot when it is built,
-    so this only helps before that, which is when the model catalog is first read. True when it now fits."""
-    modules = _wgp_modules()
-    if not modules:
-        return False
-    for module in modules:
-        if module.CUSTOM_SETTINGS_MAX < needed:
-            _log(f"raised Wan2GP's custom-settings limit from {module.CUSTOM_SETTINGS_MAX} to {needed}, so the "
-                 f"RefMods setting fits beside MiniMax H3's own")
-            module.CUSTOM_SETTINGS_MAX = needed
-    return True
-
-
 def _install_model_def_patch() -> None:
     """Declare our two custom_settings IDs on MiniMax H3's model definition.
 
@@ -784,15 +770,14 @@ def _install_model_def_patch() -> None:
             result["custom_settings"] = merged
             # Loud warning rather than another silent drop if Wan2GP ever
             # declares enough of its own settings to push ours past the cap.
-            # 1.6: WanGP's Ref2VA now declares five settings of its own (reference compression made the fifth),
-            # so ours, the sixth, fell past the limit. Raise the limit to fit, before WanGP's form is built
-            # (the model catalog is read at startup, ahead of the form).
-            if len(merged) > _custom_settings_cap() and not _raise_custom_settings_cap(len(merged)) \
-                    and not getattr(patched_query_model_def, "_warned", False):
-                patched_query_model_def._warned = True
-                _log(f"warning: this model declares {len(merged)} custom settings and Wan2GP keeps "
-                     f"only the first {_custom_settings_cap()}; RefMods may be ignored. "
-                     f"Please report this -- the plugin needs to claim its slot differently.")
+            # 1.6.1: WanGP's Ref2VA now declares five settings of its own (reference compression made the fifth),
+            # the most WanGP keeps, so ours is past its limit. That's fine: the collect_custom_settings_from_inputs
+            # hook keeps it on every task from the full declaration (see _hidden_setting_ids). Raising WanGP's limit
+            # (1.6.0) is not: its form-saving function has exactly five slots built in.
+            if len(merged) > _custom_settings_cap() and not getattr(patched_query_model_def, "_noted", False):
+                patched_query_model_def._noted = True
+                _log(f"MiniMax H3 declares {len(merged) - 1} custom settings of its own, the most Wan2GP keeps; "
+                     f"the RefMods setting travels with each task through its own hook instead")
         return result
 
     FamilyHandler.query_model_def = patched_query_model_def

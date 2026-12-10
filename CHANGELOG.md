@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.1] — 2026-12-10
+
+- **Undid 1.6.0's change to WanGP's custom-settings limit.** Raising it to six added a sixth set of hidden boxes
+  to WanGP's form, but WanGP's form saving has exactly five built in ("Expected 140 arguments ... received 143"),
+  which could break saving the form. It isn't needed: the RefMods setting travels with each task through its own
+  hook, so the startup message is now a short note instead of a warning.
+
 ## [1.6.0] — 2026-12-10
 
 - **Compress mods**, a new panel option (Arm page Options and Classic controls): WanGP's **Compress Control Video
@@ -14,10 +21,9 @@
     shrunk mods, so it happens once per mod and size. The console says how many tokens each mod keeps.
   - Like WanGP's option, it needs **Step Skipping** off; a generation with both is stopped with a message.
   - Mods past WanGP's reference limits, Influence and the aligned guide all work with it.
-- **The RefMods setting fits again.** WanGP's new compression option made MiniMax H3 Ref2VA declare five custom
-  settings of its own, the most WanGP keeps, so the RefMods one fell off the end (the "6 custom settings" warning).
-  Panel generations still worked, but plugin jobs (Create, Library tasks) and restored settings could lose it.
-  Refmods now raises WanGP's limit to fit at startup.
+- The "6 custom settings" warning at startup: WanGP's new compression option made MiniMax H3 Ref2VA declare five
+  custom settings of its own, the most WanGP keeps. The RefMods setting already travels with every task through
+  its own hook, so nothing was lost; the warning is now a short note.
 - **Video mods work with "Use Control Video as Aligned Guide"** (the BFS Character Swap / Head Swap presets). With
   the aligned guide WanGP skips its reference-video slots, so video mods put there never reached the model; they now
   go in as reference videos alongside the guide, with their labels, and the guide isn't counted as `<Video 1>`.
