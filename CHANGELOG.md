@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.8] — 2026-12-10
+
+- **Compress mods works with upscaling VAEs** (MiniMax-H3-X2-Detail). Those decode at twice the size, so the mod's
+  pixels didn't match its tokens and every mod was sent whole. The decoded pixels are now brought back to the mod's
+  own size before deciding what to leave out.
+- The console now says how many tokens each mod keeps, and reports each mod sent whole, not just the first.
+
 ## [1.5.7] — 2026-12-10
 
 - **Compress mods**, a new panel option (Arm page Options and Classic controls): WanGP's **Compress Control Video

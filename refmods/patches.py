@@ -2344,14 +2344,24 @@ def _mod_keep(pipeline_self, latent, kind, stack=False):
         keep = _SHRINK_CACHE.get(key)
         if keep is None:
             keep = _shrink_disk_get(key)
+        fresh = keep is None
         if keep is None:
+            size = (int(latent.shape[-2]) * 16, int(latent.shape[-1]) * 16)   # the pixels this latent stands for
+
+            def pixels(part):
+                # 1.5.8: an upscaling VAE (MiniMax-H3-X2-Detail) decodes at twice the size; the decision must be made
+                # at the latent's own size, as WanGP makes it from the pixels it encodes.
+                frames = _decode_cthw(pipeline_self, part)
+                if tuple(frames.shape[-2:]) != size:
+                    frames = F.interpolate(frames.permute(1, 0, 2, 3), size=size, mode="area").permute(1, 0, 2, 3)
+                return frames.contiguous()
+
             if pictures:
-                frames = [codec_pruning.prune(_decode_cthw(pipeline_self, latent[:, :, j:j + 1])[:, :1], "image",
+                frames = [codec_pruning.prune(pixels(latent[:, :, j:j + 1])[:, :1], "image",
                                               select=select).keep.reshape(1, *tokens[1:]) for j in range(tokens[0])]
                 keep = torch.cat([torch.as_tensor(f) for f in frames])
             else:
-                keep = torch.as_tensor(codec_pruning.prune(_decode_cthw(pipeline_self, latent), "video", drop=drop,
-                                                           select=select).keep)
+                keep = torch.as_tensor(codec_pruning.prune(pixels(latent), "video", drop=drop, select=select).keep)
             if tuple(keep.shape) != tokens:
                 raise ValueError(f"masks of {tuple(keep.shape)} tokens for a mod of {tokens}")
             keep = keep.to(torch.uint8).reshape(-1).contiguous()
@@ -2360,12 +2370,17 @@ def _mod_keep(pipeline_self, latent, kind, stack=False):
         _SHRINK_CACHE.move_to_end(key)
         while len(_SHRINK_CACHE) > _SHRINK_CACHE_MAX:
             _SHRINK_CACHE.popitem(last=False)
+        kept = int(keep.sum())
+        _log(f"reference compression: a mod keeps {kept:,} of its {keep.numel():,} tokens "
+             f"({100 - round(100 * kept / max(keep.numel(), 1))}% left out)" + ("" if fresh else ", worked out before"))
         return keep.bool()
-    except Exception:
+    except Exception as e:
         if not _KEEP_LOGGED["failed"]:
             _KEEP_LOGGED["failed"] = True
             _log("reference compression: could not work out which parts of a mod to leave out, so it is sent "
                  "whole (the rest of the generation is still compressed):\n" + traceback.format_exc())
+        else:
+            _log(f"reference compression: a mod is sent whole ({e!r})")
         return None
 
 
