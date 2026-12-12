@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.6.2] — 2026-12-12
+
+- **Prompt Builder: mods armed while it's open show up.** It read the armed mods only when the Refmods Studio tab
+  was opened (or after Load pack), so a mod armed in the Library or on the Arm page didn't appear in a subject's
+  Source or Voice list. It now reads them again every couple of seconds and redraws the subject when they change.
+
 ## [1.6.1] — 2026-12-10
 
 - **Undid 1.6.0's change to WanGP's custom-settings limit.** Raising it to six added a sixth set of hidden boxes

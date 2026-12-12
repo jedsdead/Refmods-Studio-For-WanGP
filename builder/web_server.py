@@ -40,6 +40,12 @@ def create_app(plugin, host):
 
     @app.get("/api/session")
     def session():
+        # 1.6.2: the armed mods are read again each time (the page asks every 2 s), so a mod armed in the Library
+        # or on the Arm page shows in the subjects' Source and Voice lists without reopening the tab.
+        try:
+            host.refresh_mods()
+        except Exception as exc:                          # noqa: BLE001
+            print(f"[Refmods Studio] Prompt Builder could not read the armed mods again: {exc!r}")
         snap = host.snapshot()
         snap["lists"] = {"prompts": service.prompt_names(), "subjects": service.subject_names()}
         snap["refmods"] = service._storage() is not None   # packs and armed mods need the Refmods part

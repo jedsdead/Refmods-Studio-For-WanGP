@@ -648,8 +648,9 @@
   async function loadSession(first) {
     try {
       const s = await api("session");
-      const fresh = s.captured_at !== S.capturedAt;
-      S.session = s; S.vocab = s.vocab; S.capturedAt = s.captured_at;
+      const mediaSig = JSON.stringify((s.media || []).map((m) => [m.key, m.labels]));   // 1.6.2: mods armed since the last look
+      const fresh = s.captured_at !== S.capturedAt || mediaSig !== S.mediaSig;
+      S.session = s; S.vocab = s.vocab; S.capturedAt = s.captured_at; S.mediaSig = mediaSig;
       for (const id of ["packSel", "btnPackLoad", "btnPackSave"]) $(id).hidden = s.refmods === false;
       if (first) {
         options($("camMove"), [["", "move"]].concat(S.vocab.camera.map((m) => [m, m])), "");
