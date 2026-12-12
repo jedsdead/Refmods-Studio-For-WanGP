@@ -188,6 +188,7 @@
       const label = m.labels.length > 1 ? m.labels[0] + "–" + m.labels[m.labels.length - 1] : m.labels[0];
       out.push([m.key, `${label} · ${m.name}`]);
     }
+    if (S.session && S.session.refmods !== false) out.push([ARM, "Arm a mod…"]);   // 1.6.2
     return out;
   }
   function subjectName(s, n) { return (s.name || "").trim() || `Subject ${n}`; }
@@ -257,6 +258,14 @@
     const s = S.form.subjects[S.selected];
     if (!s) return;
     const t = e.target;
+    if (t.value === ARM && e.type === "change") {   // 1.6.2: "Arm a mod…" in a Source or Voice list
+      const row = t.closest("[data-look]");
+      const target = row ? { look: parseInt(row.dataset.look, 10) } : { voice: true };
+      drawEditor();   // puts the list back to what it was
+      pickMod(target);
+      return;
+    }
+    if (t.value === ARM) return;
     if (t.dataset.sw) { s[t.dataset.sw] = !t.checked; changed(); return; }
     if (t.dataset.f) {
       s[t.dataset.f] = t.value;
@@ -555,6 +564,90 @@
     const shown = reference ? SECTIONS : SECTIONS.slice(3);
     const off = S.form.off || [];
     $("sections").innerHTML = shown.map((name) => `<button type="button" data-sec="${name}" aria-pressed="${!off.includes(name)}" title="${off.includes(name) ? "Off: left out of the prompt" : "On"}">${name}</button>`).join("");
+  }
+
+  // ---------------------------------------------------------------- arming a single mod (1.6.2)
+  // "Arm a mod…" in a subject's Source or Voice list: pick a mod from the library, arm it in the Refmods panel
+  // (through the same hidden boxes the Arm page uses), then put it in that slot once the panel has it.
+  const ARM = "__arm_a_mod__";
+  function parentBox(id) {
+    try {
+      const doc = window.parent.document;
+      return doc.querySelector(`#${id} textarea`) || doc.querySelector(`#${id} input`);
+    } catch (_) { return null; }
+  }
+  function writeBox(box, value) {
+    const W = box.ownerDocument.defaultView;
+    const proto = box.tagName === "TEXTAREA" ? W.HTMLTextAreaElement.prototype : W.HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, "value").set.call(box, value);
+    box.dispatchEvent(new W.Event("input", { bubbles: true }));
+    box.dispatchEvent(new W.Event("change", { bubbles: true }));
+  }
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  async function armMod(name) {
+    const state = parentBox("rs-arm-state"), bridge = parentBox("rs-arm-bridge");
+    if (!state || !bridge) return "Couldn't reach the Refmods panel: open WanGP's Generator page with a MiniMax H3 model once.";
+    if (!state.value) { writeBox(bridge, JSON.stringify({ op: "refresh", at: Date.now() })); await sleep(1200); }
+    let rows;
+    try { rows = (JSON.parse(state.value || "{}").rows || []).map((r) => Object.assign({}, r)); } catch (_) { rows = null; }
+    if (!state.value || !rows) return "The Refmods panel hasn't answered yet. Try again in a moment.";
+    if (!rows.some((r) => r.mod === name)) {
+      rows.push({ mod: name, strength: 1, as_video: false, use_audio: true });
+      writeBox(bridge, JSON.stringify({ op: "set", rows, at: Date.now() }));
+    }
+    return "";
+  }
+  async function pickMod(target) {
+    let items = [];
+    try { items = ((await (await fetch("/refmods_library/api/mods", { cache: "no-store" })).json()).items || []); } catch (_) { /* none */ }
+    items = items.filter((it) => it.model === "h3" && it.usable !== false
+      && (target.voice ? (it.kind === "audio" || it.has_audio) : it.kind !== "audio"));
+    let dlg = $("modPick");
+    if (!dlg) {
+      dlg = document.createElement("dialog"); dlg.id = "modPick"; dlg.className = "modpick";
+      document.body.appendChild(dlg);
+    }
+    dlg.innerHTML = `<div class="row"><strong>${target.voice ? "Arm a mod for the voice" : "Arm a mod for this source"}</strong><span class="grow"></span><button class="small" data-x>✕</button></div>
+      <input type="search" placeholder="Search name or folder" aria-label="Search mods">
+      <div class="mplist"></div>
+      <div class="muted small">It's armed in the Refmods panel (and shows on the Arm page) and set here once the panel has it.</div>`;
+    const list = dlg.querySelector(".mplist"), q = dlg.querySelector("input");
+    const draw = () => {
+      const f = q.value.toLowerCase();
+      const shown = items.filter((it) => !f || (it.name + " " + (it.folder || "")).toLowerCase().includes(f));
+      list.innerHTML = shown.length ? shown.map((it) => `<button type="button" class="mpitem" data-mod="${esc(it.name)}"><b>${esc(it.leaf || it.name)}</b><span class="muted small">${esc([it.kind, it.length, it.folder].filter(Boolean).join(" · "))}${target.voice && it.kind !== "audio" ? " · its soundtrack" : ""}</span></button>`).join("")
+        : `<div class="muted small">${items.length ? "Nothing matches." : "No mods found. Make some on the Refmods tab (Create)."}</div>`;
+    };
+    q.addEventListener("input", draw);
+    dlg.querySelector("[data-x]").addEventListener("click", () => dlg.close());
+    list.addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-mod]"); if (!b) return;
+      const name = b.dataset.mod, it = items.find((x) => x.name === name);
+      dlg.close();
+      const problem = await armMod(name);
+      if (problem) { status(problem); return; }
+      const key = target.voice && it && it.kind !== "audio" ? `mod:${name}:audio` : `mod:${name}`;
+      status(`Arming ${name} in the Refmods panel…`);
+      for (let i = 0; i < 20; i++) {
+        await loadSession(false);
+        if (((S.session && S.session.media) || []).some((m) => m.key === key)) break;
+        await sleep(500);
+      }
+      if (!((S.session && S.session.media) || []).some((m) => m.key === key)) { status(`${name} isn't showing as armed yet. Pick it from the list once it is.`); return; }
+      const s = S.form.subjects[S.selected];
+      if (!s) return;
+      if (target.voice) s.voice = key;
+      else {
+        s.look = s.look || [];
+        if (target.look < s.look.length) s.look[target.look].key = key;
+        else s.look.push({ key, parts: S.vocab.default_parts.slice(), sheet: false });
+      }
+      drawCards(); drawEditor(); changed();
+      status(`Armed ${name} and set it as ${target.voice ? "the voice" : "a look source"}.`);
+    });
+    draw();
+    dlg.showModal();
+    q.focus();
   }
 
   // ---------------------------------------------------------------- packs

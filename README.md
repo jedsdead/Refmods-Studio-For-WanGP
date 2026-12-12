@@ -102,6 +102,8 @@ A pack can also hold a character: the fields of the Prompt Builder's character c
 pack and **Load pack**: the Refmods panel arms its mods (with their strengths and labels) and the builder fills in the
 subject, with each mod as a look source or the voice. **Save as pack** does the reverse: it saves the selected
 subject's character, its mods and what each provides. The **Packs** page can edit the character too.
+For a single mod, choose **Arm a mod…** at the end of a subject's Source or Voice list: it arms the mod in the
+Refmods panel and puts it in that slot.
 
 ![The Packs page](docs/images/packs.png)
 

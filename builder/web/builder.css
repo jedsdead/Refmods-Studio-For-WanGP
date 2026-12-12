@@ -162,3 +162,10 @@ header.bar { flex-wrap: nowrap; white-space: nowrap; gap: 14px; }
 header.bar > * { flex-shrink: 0; }
 header.bar .grow { flex: 1 1 0; min-width: 0; }
 header.bar .modes button { padding-left: 8px; padding-right: 8px; }
+
+/* 1.6.2: Arm a mod for a subject */
+.modpick { width: min(520px, 92vw); max-height: 80vh; padding: 12px; display: flex; flex-direction: column; gap: 8px; background: var(--panel); color: var(--text); border: 1px solid var(--line2); border-radius: 10px; }
+.modpick:not([open]) { display: none; }
+.modpick .row { display: flex; align-items: center; gap: 8px; }
+.modpick .mplist { overflow: auto; max-height: 55vh; display: flex; flex-direction: column; gap: 4px; }
+.modpick .mpitem { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 2px; padding: 6px 9px; }

@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.6.3] — 2026-12-12
+
+- **Prompt Builder: "Arm a mod…"** at the end of every subject's Source and Voice list. It opens a searchable list of
+  your MiniMax H3 mods; picking one arms it in the Refmods panel (it shows on the Arm page too) and puts it in that
+  slot once the panel has it. For the voice, the list has audio mods and mods with a soundtrack.
+
 ## [1.6.2] — 2026-12-12
 
 - **Prompt Builder: mods armed while it's open show up.** It read the armed mods only when the Refmods Studio tab
