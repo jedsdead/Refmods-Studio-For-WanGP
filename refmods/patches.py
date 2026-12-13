@@ -828,7 +828,8 @@ def _install_model_def_patch() -> None:
                              f"{image_count + video_count} visual' pre-flight check "
                              f"({visual_count} visual once RefMods are counted).")
                         return None
-        if not error and inputs.get("skip_steps_cache_type") and _compress_mode(inputs.get("custom_settings")) != "off":
+        if (not error and inputs.get("skip_steps_cache_type") and _compress_mode(inputs.get("custom_settings")) != "off"
+                and isinstance(model_def, dict) and model_def.get(_COMPRESSION_LORA_KEY)):   # 1.6.6: only where it applies
             # 1.5.7: the same rule as WanGP's own reference compression
             return ("Refmods: Compress mods cannot be combined with Step Skipping: set Step Skipping to No Skipping, "
                     "or Compress mods (Refmods panel) to Off")
@@ -3106,6 +3107,7 @@ H3_COMPRESSION_SETTING = "h3_reference_compression"   # = models.minimax_h3.refe
 
 
 _COMPRESSION_NOTED = {"done": False}
+_COMPRESSION_LORA_KEY = "minimax_h3_lora_reference_compression"   # = reference_compression.H3_REFERENCE_LORA_KEY
 
 
 def _compression_supported(pipeline_self) -> bool:
@@ -3114,7 +3116,7 @@ def _compression_supported(pipeline_self) -> bool:
     try:
         from models.minimax_h3.reference_compression import H3_REFERENCE_LORA_KEY as key
     except Exception:
-        key = "minimax_h3_lora_reference_compression"
+        key = _COMPRESSION_LORA_KEY
     model_def = getattr(pipeline_self, "_rs_model_def", None)
     if isinstance(model_def, dict) and model_def.get(key):
         return True

@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.6.6] — 2026-12-13
+
+- The "Compress mods cannot be combined with Step Skipping" check only applies on models that have WanGP's
+  compression; on the others (VDN, FastH3, VEDA, VSA) Compress mods does nothing, so Step Skipping is allowed.
+
 ## [1.6.5] — 2026-12-13
 
 - **Compress mods no longer stops generations on models without WanGP's compression** (VDN, FastH3, VEDA and VSA
