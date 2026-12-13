@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.6.7] — 2026-12-13
+
+- **2 Phases Plus's H3 Upscaler tab gets its RefMods panel back.** It builds its own picker with a function from the
+  original RefMods plugin that Refmods Studio had replaced ("no attribute '_build_mod_picker_rows'"). That function
+  is back for it: six rows of mod and strength, plus "Video mods on sliding windows 2, 3, ...". The mods picked there
+  use the defaults for everything else (Influence, labels, how they're sent), as that tab only passes mod and
+  strength.
+
 ## [1.6.6] — 2026-12-13
 
 - The "Compress mods cannot be combined with Step Skipping" check only applies on models that have WanGP's

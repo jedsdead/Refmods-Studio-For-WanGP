@@ -1564,6 +1564,28 @@ class MiniMaxH3RefModsPlugin(WAN2GPPlugin):
     # ── Extract ─────────────────────────────────────────────────────────
 
 
+    def _build_mod_picker_rows(self=None, count=6):
+        """1.6.7, for other plugins: the original RefMods plugin's simple picker, which 2 Phases Plus builds in its
+        H3 Upscaler tab (it calls this on the class, with None for self). Rows of (mod, strength), then a one-widget
+        row with "Video mods on sliding windows 2, 3, ...": the shape it reads back into a selection. The mods there
+        use the defaults for everything else (Influence, labels, how they're sent)."""
+        try:
+            names = storage.list_refmods(recursive=True)
+        except Exception:                              # noqa: BLE001
+            names = []
+        choices = [NONE_CHOICE] + names
+        rows = []
+        for i in range(int(count)):
+            with gr.Row():
+                mod = gr.Dropdown(choices=choices, value=NONE_CHOICE, label=f"RefMod {i + 1}", scale=3)
+                strength = gr.Slider(0.0, 2.0, value=1.0, step=0.05, label="Strength", scale=2)
+            rows.append((mod, strength))
+        window_mode = gr.Dropdown(label="Video mods on sliding windows 2, 3, ...", choices=WINDOW_MODE_CHOICES,
+                                  value=WINDOW_MODE_DEFAULT,
+                                  info="Runs longer than one window only. Image and audio mods reach every window.")
+        rows.append((window_mode,))
+        return rows
+
     def _build_mod_picker_rows_full(self):
         """Fork. The mod pickers: a folder picker + "Refresh mod list" button, the
         live budget/label readout, the "Text encoder options" accordion, then
