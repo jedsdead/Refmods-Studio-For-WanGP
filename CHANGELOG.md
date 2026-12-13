@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.6.4] — 2026-12-13
+
+- **Deleting a mod disarms it.** A mod deleted in the Library (one, several, or a whole folder) is taken out of the
+  armed mods on the Generator page too. Before, its row stayed armed, and a new mod made later with the same name
+  was picked up by that old row.
+- **Create starts fresh after a mod is made:** the sources, name and description are cleared. The name left in the
+  box used to show "A mod with this name exists" for the mod just made. The name box is now empty by default
+  (my_mod is used if it stays empty).
+- **The Arm page's picker lists each mod once.** A recent mod showed both under Recent and in the full list, which
+  looked like two mods (ticking one ticked the other); the list below Recent now leaves those out.
+
 ## [1.6.3] — 2026-12-12
 
 - **Prompt Builder: "Arm a mod…"** at the end of every subject's Source and Voice list. It opens a searchable list of

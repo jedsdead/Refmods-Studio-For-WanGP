@@ -279,6 +279,8 @@
     const list = S.items.filter((it) => (!p.kind || it.kind === p.kind) && (!p.folder || it.folder === p.folder || it.folder.startsWith(p.folder + "/"))
       && (!q || (it.name + " " + (it.description || "") + " " + (it.concept || "")).toLowerCase().includes(q)));
     const recent = q || p.kind || p.folder ? [] : [...S.items].sort((a, b) => b.mtime - a.mtime).slice(0, 6);
+    // 1.6.4: a mod shows once: under Recent, or in the list below, not both (two cards of one mod looked like two mods)
+    const rest = recent.length ? list.filter((it) => !recent.includes(it)) : list;
     const folders = [...new Set(S.items.map((i) => i.folder).filter(Boolean))].sort();
     const pc = (it) => { const a = armed.has(it.name), on = p.sel.has(it.name);
       return `<label class="pcard${on ? " on" : ""}${a ? " armed" : ""}"${a ? "" : ` draggable="true" data-drag="${esc(it.name)}"`}><input type="checkbox" data-pick="${esc(it.name)}"${on ? " checked" : ""}${a ? " disabled" : ""} aria-label="${esc(it.name)}">
@@ -293,7 +295,7 @@
         <div class="row">${flux() ? "" : `<div class="seg">${[["", "All"], ["image", "Image"], ["video", "Video"], ["audio", "Audio"]].map(([k, l]) => `<button class="small${p.kind === k ? " on" : ""}" data-pkind="${k}">${l}</button>`).join("")}</div>`}
           <select class="small" id="aPickF" aria-label="Folder"><option value="">All folders</option>${folders.map((f) => `<option${f === p.folder ? " selected" : ""}>${esc(f)}</option>`).join("")}</select></div>
         ${recent.length ? `<span class="cap">Recent</span><div class="pgrid">${recent.map(pc).join("")}</div>` : ""}
-        <span class="cap">${q || p.kind || p.folder ? "Found" : "All mods"} · ${list.length}</span><div class="pgrid">${list.map(pc).join("")}</div>`
+        <span class="cap">${q || p.kind || p.folder ? "Found" : recent.length ? "Other mods" : "All mods"} · ${rest.length}</span><div class="pgrid">${rest.map(pc).join("")}</div>`
         : (S.packList.length ? S.packList.map((n) => `<div class="prow"><strong class="grow">${esc(n)}</strong><button class="small" data-padd="${esc(n)}">Add</button><button class="small" data-prep="${esc(n)}">Replace all</button></div>`).join("") : `<span class="small muted">No packs yet.</span>`)}
       </div>
       ${p.tab === "mods" ? `<footer><span class="small muted">${sel.length} selected${sel.length ? ` · +${addTok.toLocaleString()} tokens` : ""}</span><span class="grow"></span>
@@ -323,8 +325,23 @@
     toast(`Armed ${add.length} mod${add.length === 1 ? "" : "s"}.`);
     return add.length;
   }
+  // 1.6.4: mods deleted in the Library come out of the armed rows too (a row left behind pointed at whatever mod
+  // later took the same name). `names` are mod names or folders (everything under a folder goes).
+  function drop(names, model) {
+    model = MODELS[model] ? model : "h3";
+    const st = box(MODELS[model].state);
+    if (!st || !st.value) return 0;
+    let rows;
+    try { rows = JSON.parse(st.value).rows || []; } catch (_) { return 0; }
+    const gone = (mod) => names.some((n) => mod === n || mod.startsWith(n + "/"));
+    const keep = rows.filter((r) => !gone(r.mod));
+    if (keep.length === rows.length) return 0;
+    write(MODELS[model].bridge, JSON.stringify({ op: "set", rows: keep, at: Date.now() }));
+    if (model === S.model) { S.rows = keep.map((r) => Object.assign({}, r)); S.lastEdit = Date.now(); render(); }
+    return rows.length - keep.length;
+  }
   function disarm(name) { const i = S.rows.findIndex((r) => r.mod === name); if (i >= 0) edit(() => S.rows.splice(i, 1), true); }
-  RS.arm = { arm, disarm, has: (name, model) => (!model || model === S.model) && S.rows.some((r) => r.mod === name), model: () => S.model };
+  RS.arm = { arm, disarm, drop, has: (name, model) => (!model || model === S.model) && S.rows.some((r) => r.mod === name), model: () => S.model };
 
   // A right-click menu: items are [label, fn] pairs, "-" for a line, or [label] for a heading.
   RS.menu = function (e, items) {

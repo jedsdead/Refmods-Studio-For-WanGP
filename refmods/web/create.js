@@ -312,12 +312,16 @@
     if ($("cAgain")) $("cAgain").addEventListener("click", reset);
   }
   function reset() {
-    S.sources = []; S.result = null; $("cName").value = "my_mod"; $("cDesc").value = "";
+    S.sources = []; S.result = null; $("cName").value = ""; $("cDesc").value = "";
     renderSources(); renderResult(); changed();
   }
   RS.jobDone.push(async (j) => {
     if (j.op !== "create" || j.id !== S.job) return;
     S.result = { ok: j.state === "done", message: j.message, made: j.made || [] };
+    if (S.result.ok) {   // 1.6.4: ready for the next mod; the name left in the box read as "already exists"
+      S.sources = []; $("cName").value = ""; $("cDesc").value = "";
+      renderSources();
+    }
     S.job = null; renderResult(); refreshEstimate();
   });
 

@@ -73,10 +73,21 @@
     if (!raw) return toast("Type the folder's name after " + model + "/.", true);
     await act(api("folder", { model, path: raw }), () => loadMods(true));
   }
+  // 1.6.4: deleted mods are taken out of the armed rows on the Generator page too.
+  function disarmDeleted(ids) {
+    if (!RS.arm || !RS.arm.drop) return;
+    let n = 0;
+    for (const model of ["h3", "flux"]) {
+      const names = ids.filter((id) => String(id).startsWith(model + ":")).map((id) => String(id).slice(model.length + 1));
+      if (names.length) n += RS.arm.drop(names, model);
+    }
+    if (n) toast(`Also took ${n} deleted mod${n === 1 ? "" : "s"} out of the armed mods.`);
+  }
   async function delFolder(value) {
     const [model, ...rest] = value.split("/");
     await act(api("folder", { model, path: rest.join("/"), delete: true }), async () => {
       if (S.filter === value) S.filter = model;
+      disarmDeleted([`${model}:${rest.join("/")}`]);
       await loadMods(true);
     });
   }
@@ -201,7 +212,8 @@
     $("bulkClean").addEventListener("click", () => RS.job("clean_audio", { ids: [...S.picked].filter((i) => (byId(i) || {}).has_audio), as_copy: true }));
     $("bulkHint").addEventListener("click", () => copyHint([...S.picked]));
     RS.armed($("bulkDelete"), async () => {
-      await act(api("delete", { ids: [...S.picked] }), async () => { S.picked.clear(); await loadMods(true); });
+      const ids = [...S.picked];
+      await act(api("delete", { ids }), async () => { S.picked.clear(); disarmDeleted(ids); await loadMods(true); });
     });
     $("bulkClear").addEventListener("click", () => { S.picked.clear(); renderGrid(); renderBulk(); });
   }
@@ -342,7 +354,7 @@
     $("edSave").addEventListener("click", () => act(api("save", { id: it.id, name: $("edName").value,
       description: $("edDesc").value, concept: $("edConcept").value }), async (r) => { if (r && r.id) S.open = r.id; await loadMods(true); }));
     $("edCopy").addEventListener("click", () => act(api("copy", { id: it.id }), async (r) => { if (r && r.id) S.open = r.id; await loadMods(true); }));
-    RS.armed($("edDelete"), () => act(api("delete", { ids: [it.id] }), async () => { S.open = null; S.detail = null; await loadMods(); }));
+    RS.armed($("edDelete"), () => act(api("delete", { ids: [it.id] }), async () => { S.open = null; S.detail = null; disarmDeleted([it.id]); await loadMods(); }));
     box.querySelectorAll("[data-job]").forEach((b) => b.addEventListener("click", () => {
       const op = b.dataset.job, extra = {};
       if (b.dataset.refresh) extra.refresh = true;
