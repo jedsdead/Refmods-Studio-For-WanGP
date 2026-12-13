@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.5] — 2026-12-13
+
+- **Compress mods no longer stops generations on models without WanGP's compression** (VDN, FastH3, VEDA and VSA
+  models): it turned the compression on there too, and WanGP has no compression LoRA for them
+  (`KeyError: 'minimax_h3_lora_reference_compression'`). On those models the mods are now sent whole, with a note in
+  the console.
+
 ## [1.6.4] — 2026-12-13
 
 - **Deleting a mod disarms it.** A mod deleted in the Library (one, several, or a whole folder) is taken out of the

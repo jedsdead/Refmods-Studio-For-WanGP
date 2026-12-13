@@ -1007,10 +1007,25 @@ def install_patches() -> Optional[str]:
             mode = _compress_mode(custom_settings)
             if drop is not None or mode == "off":
                 return drop
+            # 1.6.5: only on models where WanGP offers its compression (it gives those the LoRA's address); VDN,
+            # FastH3, VEDA and VSA models have none, and turning it on there stopped the generation (KeyError).
+            if not _compression_supported(self):
+                return None
             settings = dict(custom_settings or {})
             settings[H3_COMPRESSION_SETTING] = mode
             return _orig_compresses(self, settings, image_mode, "I", *extra, **extra_kwargs)
         Pipeline._compresses_references = patched_compresses_references
+
+        # The model definition of the generation, kept for patched_compresses_references: WanGP gathers the LoRAs
+        # (with the definition) before it runs generate() (without it).
+        _orig_get_loras = getattr(Pipeline, "get_loras_transformer", None)
+        if _orig_get_loras is not None:
+            @functools.wraps(_orig_get_loras)
+            def patched_get_loras_transformer(self, *args, **kwargs):
+                model_def = kwargs.get("model_def", args[2] if len(args) > 2 else None)
+                self._rs_model_def = model_def if isinstance(model_def, dict) else None
+                return _orig_get_loras(self, *args, **kwargs)
+            Pipeline.get_loras_transformer = patched_get_loras_transformer
 
     _orig_prepare_condition_rows = getattr(Pipeline, "_prepare_condition_rows", None)
     if _orig_prepare_condition_rows is not None:
@@ -3088,6 +3103,26 @@ def _tiling_flag() -> str:
 
 
 H3_COMPRESSION_SETTING = "h3_reference_compression"   # = models.minimax_h3.reference_compression.H3_REFERENCE_COMPRESSION_SETTING
+
+
+_COMPRESSION_NOTED = {"done": False}
+
+
+def _compression_supported(pipeline_self) -> bool:
+    """1.6.5: whether WanGP offers its reference compression on this model: it gives such models the address of the
+    compression LoRA (minimax_h3_handler: not VDN, FastH3, VEDA or VSA)."""
+    try:
+        from models.minimax_h3.reference_compression import H3_REFERENCE_LORA_KEY as key
+    except Exception:
+        key = "minimax_h3_lora_reference_compression"
+    model_def = getattr(pipeline_self, "_rs_model_def", None)
+    if isinstance(model_def, dict) and model_def.get(key):
+        return True
+    if not _COMPRESSION_NOTED["done"]:
+        _COMPRESSION_NOTED["done"] = True
+        _log("Compress mods: this model has no reference compression in WanGP (VDN, FastH3, VEDA and VSA models), "
+             "so the mods are sent whole")
+    return False
 
 
 def _compress_mode(custom_settings) -> str:
