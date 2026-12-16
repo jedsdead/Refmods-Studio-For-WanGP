@@ -136,11 +136,11 @@
     if (flux()) S.rows.sort((a, b) => at.list.findIndex((e) => e.mod === a.mod) - at.list.findIndex((e) => e.mod === b.mod));
     return true;
   }
-  // 1.6.8: how many labels of a kind the Generator form's own references take (they come first), and the most
-  // H3 accepts of each kind.
+  // 1.6.8: how many labels of a kind the Generator form's own references take (they come first), and how far
+  // each kind's tags count.
   const ownOf = (word) => +(((S.mirror && S.mirror.own) || {})[word] || 0);
-  const TAG_MAX = { Picture: 9, Video: 3, Audio: 3 };
-  // The tag a mod (or its soundtrack) asks for: Auto, or any <Picture N> / <Video N> / <Audio N> after your own.
+  const TAG_MAX = { Picture: 20, Video: 9, Audio: 9 };   // as Classic controls
+  // The tag a mod (or its soundtrack) asks for: Auto, or any <Picture N> / <Video N> / <Audio N>.
   function tagSelect(row, st) {
     const name = st ? row.mod + " (soundtrack)" : row.mod;
     const l = ((S.mirror && S.mirror.labels) || []).find((x) => x.mod === name);
@@ -148,12 +148,9 @@
     const count = l.last - l.first + 1, own = ownOf(l.word), pinned = st ? row.audio_label : row.label;
     const tag = (n) => count > 1 ? `<${l.word} ${n}–${n + count - 1}>` : `<${l.word} ${n}>`;
     const opts = [`<option value="auto"${pinned ? "" : " selected"}>Auto${pinned ? "" : ` (${esc(spanOf(l))})`}</option>`];
-    // H3 numbers references by position, with no gaps: a mod can take any tag up to the last one its kind fills.
-    const filled = own + ((S.mirror && S.mirror.labels) || []).filter((x) => x.word === l.word).reduce((n, x) => n + x.last - x.first + 1, 0);
-    const last = Math.max(Math.min(TAG_MAX[l.word], filled) - count + 1, pinned || 0, 1);
-    for (let n = 1; n <= last; n++) {
-      const yours = n <= own;
-      opts.push(`<option value="${n}"${pinned === n ? " selected" : ""}${yours ? " disabled" : ""}>${esc(tag(n))}${yours ? " · your own reference" : ""}</option>`);
+    // 1.6.9: every tag, as in Classic controls (Picture 1–20, Video 1–9, Audio 1–9); none greyed out.
+    for (let n = 1; n <= Math.max(TAG_MAX[l.word], pinned || 0); n++) {
+      opts.push(`<option value="${n}"${pinned === n ? " selected" : ""}>${esc(tag(n))}${n <= own ? " · your own reference" : ""}</option>`);
     }
     const tip = own ? `Your own ${l.word.toLowerCase()} reference${own === 1 ? " takes" : "s take"} the first ${own === 1 ? "number" : own + " numbers"}; mods follow them.` : "Auto numbers mods in card order.";
     return `<select data-k="tag" data-st="${st ? 1 : ""}" title="${esc(tip)}" aria-label="${st ? "Sound tag" : "Tag"}">${opts.join("")}</select>`;

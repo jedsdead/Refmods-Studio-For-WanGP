@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.6.9] — 2026-12-16
+
+- The card's **Tag** dropdown offers every tag, as Classic controls do (`<Picture 1>`–`<Picture 20>`,
+  `<Video 1>`–`<Video 9>`, `<Audio 1>`–`<Audio 9>`); 1.6.8 offered only the ones in reach and greyed out your own.
+
 ## [1.6.8] — 2026-12-16
 
 - **Tag dropdown on every armed mod card**, for mixing mods with references of your own: **Auto**, or any
