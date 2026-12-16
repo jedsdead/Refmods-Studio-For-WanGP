@@ -657,9 +657,56 @@ def _ordered_labels(items, word):
     return out
 
 
-def _label_entries(rows):
+def _own_ref_counts(state):
+    """1.6.8: how many <Picture N> / <Video N> / <Audio N> labels the Generator form's own inputs take ahead of the
+    mods (start / end frames, a continued video and, in Ref2VA, its own reference images, videos and audio), read from
+    the form's current settings. Mods always come after these, as in patches._label_offsets."""
+    own = {"Picture": 0, "Video": 0, "Audio": 0}
+    try:
+        from .patches import _wgp_modules
+        wgp_modules = _wgp_modules()
+        if not isinstance(state, dict) or not wgp_modules:
+            return own
+        wgp = wgp_modules[0]
+        model_type = wgp.get_state_model_type(state)
+        settings = (state.get("all_settings") or {}).get(model_type) or {}
+        model_def = wgp.get_model_def(model_type) or {}
+    except Exception:
+        return own
+
+    def given(key):
+        value = settings.get(key)
+        return value is not None and value != "" and value != []
+
+    def count(key):
+        value = settings.get(key)
+        return len(value) if isinstance(value, (list, tuple)) else (1 if given(key) else 0)
+
+    ipt = str(settings.get("image_prompt_type") or "")
+    vpt = str(settings.get("video_prompt_type") or "")
+    apt = str(settings.get("audio_prompt_type") or "")
+    own["Picture"] = (("S" in ipt and given("image_start")) + ("V" in ipt and given("video_source"))
+                      + (("E" in ipt or bool(model_def.get("end_frames_always_enabled"))) and given("image_end")))
+    if model_def.get("reference_image_enabled") or model_def.get("reference_video_enabled"):
+        if "I" in vpt:
+            own["Picture"] += count("image_refs")
+        videos = 0
+        if "V" in vpt and "G" not in vpt and "2" not in vpt:   # the aligned guide (VU2) isn't a numbered video
+            videos = (given("video_guide") + ("+" in vpt and given("video_guide2"))
+                      + ("*" in vpt and given("video_guide3")))
+        own["Video"] = videos
+        if "K" in apt and "S" not in apt:   # the reference videos' soundtracks as audio references
+            own["Audio"] = videos
+        elif "S" not in apt:
+            own["Audio"] = (("A" in apt and given("audio_guide")) + ("B" in apt and given("audio_guide2"))
+                            + ("D" in apt and given("audio_guide3")))
+    return {k: int(v) for k, v in own.items()}
+
+
+def _label_entries(rows, own=None):
     """1.2: the labels each armed mod gets, structured for the Arm page: [{"mod", "word", "first", "last"}]
-    in reading order (pictures, videos, audio), by the same rules as _format_label_line."""
+    in reading order (pictures, videos, audio), by the same rules as _format_label_line. 1.6.8: numbered after
+    the form's own references (``own``, from _own_ref_counts), as the generation numbers them."""
     pictures, videos, audios = [], [], []
     for name, strength, as_video, use_audio, label, audio_label in _normalize_rows(rows):
         meta = _row_meta(name, strength)
@@ -685,7 +732,7 @@ def _label_entries(rows):
     for items, word in ((pictures, "Picture"), (videos, "Video"), (audios, "Audio")):
         explicit = sorted((i for i in items if i[2]), key=lambda i: i[2])
         auto = [i for i in items if not i[2]]
-        position = 1
+        position = 1 + int((own or {}).get(word, 0) or 0)
         while explicit or auto:
             name, count, want = (explicit.pop(0) if explicit and (explicit[0][2] <= position or not auto)
                                  else auto.pop(0))
@@ -928,11 +975,12 @@ def _arm_mirror(state, row_vals, control_vals, shared):
     on_rows = [r for r in rows if r.get("on", True) is not False]
     tuples = [(r["mod"], r["strength"], r.get("send_as") or ("video" if r.get("as_video") else "pictures"),
                r.get("use_audio", True), r.get("label"), r.get("audio_label")) for r in on_rows]
+    own = _own_ref_counts(state)
     packs = [{"name": p.get("name"), "kind": p.get("kind", "mixed"),
               "influence": p.get("influence", 100),
               "members": [m.get("mod") if isinstance(m, dict) else m for m in p.get("members") or []]} for p in _armed_packs(state)]
     return json.dumps({"rows": rows, "packs": packs, "controls": _stack_payload(*control_vals),
-                       "share": bool(shared), "labels": _label_entries(tuples), "counts": _ref_counts(tuples),
+                       "share": bool(shared), "labels": _label_entries(tuples, own), "own": own, "counts": _ref_counts(tuples),
                        "at": time.time()})
 
 

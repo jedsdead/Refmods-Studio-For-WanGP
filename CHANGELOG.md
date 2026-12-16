@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.6.8] — 2026-12-16
+
+- **Tag dropdown on every armed mod card**, for mixing mods with references of your own: **Auto**, or any
+  `<Picture N>`, `<Video N>` or `<Audio N>` the mod can take, with a **Sound tag** for a sent soundtrack. Picking a tag
+  another mod holds swaps the two. It replaces the Label setting under More.
+- **The Arm page counts the references loaded on the Generator form**: they take the first numbers (shown as "your
+  own reference" in the dropdown and at the top of the reference order), and Auto numbers the mods after them, as
+  the generation does. Moving the pointer onto the panel re-reads the form.
+
 ## [1.6.7] — 2026-12-13
 
 - **2 Phases Plus's H3 Upscaler tab gets its RefMods panel back.** It builds its own picker with a function from the

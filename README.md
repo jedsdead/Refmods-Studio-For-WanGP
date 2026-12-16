@@ -73,8 +73,11 @@ for each mod. Studio and the panels always show the same armed mods.
 
 - **+ Arm a mod** (or right-click anywhere) opens the picker: search, filters and recent mods. Tick several and
   **Arm**, or right-click one to arm it straight away.
-- **Label** offers the places that kind actually has (Picture 1, Picture 2–5…) and moves the mod there. Dragging a
-  card onto another swaps their places; right-click a card to move it, turn it off or remove it.
+- **Tag** on each card picks the label a mod gets: **Auto**, or any `<Picture N>`, `<Video N>` or `<Audio N>` it can
+  take (a soundtrack has its own **Sound tag**). References loaded on the Generator form come first and are counted:
+  with your own video loaded, a video mod can be `<Video 2>` or later. Tags can't skip numbers, so the list stops at
+  the last one that kind fills. Dragging a card onto another swaps their places; right-click a card to move it, turn
+  it off or remove it.
 - Picture and video mods with a saved soundtrack show **Its sound** on their card; while it's sent, and on audio
   mods, **Remove background** takes out music and noise (voices kept) for generations, without changing the mod
   (**No bg** in Classic controls).

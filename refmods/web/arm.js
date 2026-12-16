@@ -117,7 +117,7 @@
   function pin(g) {
     const labels = [];
     for (const word of ["Picture", "Video", "Audio", "+"]) {
-      let pos = 1;
+      let pos = 1 + ownOf(word);
       for (const e of g[word]) {
         const r = S.rows.find((x) => x.mod === e.mod);
         if (r && word !== "+") { if (e.st) r.audio_label = pos; else r.label = pos; }
@@ -136,19 +136,47 @@
     if (flux()) S.rows.sort((a, b) => at.list.findIndex((e) => e.mod === a.mod) - at.list.findIndex((e) => e.mod === b.mod));
     return true;
   }
-  function labelSelect(row, st, key) {
-    const at = entryOf(row.mod, st);
-    if (!at) return `<select data-k="${key}" disabled><option>${row.on === false ? "switched off" : "Auto"}</option></select>`;
-    const me = at.list[at.i], rest = at.list.filter((_, k) => k !== at.i);
-    let first = 1;
-    const opts = [];
-    for (let k = 0; k <= rest.length; k++) {
-      const span = me.count > 1 ? `${at.word} ${first}–${first + me.count - 1}` : `${at.word} ${first}`;
-      opts.push(`<option value="${k}"${k === at.i ? " selected" : ""}>${span}</option>`);
-      if (k < rest.length) first += rest[k].count;
+  // 1.6.8: how many labels of a kind the Generator form's own references take (they come first), and the most
+  // H3 accepts of each kind.
+  const ownOf = (word) => +(((S.mirror && S.mirror.own) || {})[word] || 0);
+  const TAG_MAX = { Picture: 9, Video: 3, Audio: 3 };
+  // The tag a mod (or its soundtrack) asks for: Auto, or any <Picture N> / <Video N> / <Audio N> after your own.
+  function tagSelect(row, st) {
+    const name = st ? row.mod + " (soundtrack)" : row.mod;
+    const l = ((S.mirror && S.mirror.labels) || []).find((x) => x.mod === name);
+    if (!l || l.word === "+") return `<select disabled><option>${row.on === false ? "switched off" : "Auto"}</option></select>`;
+    const count = l.last - l.first + 1, own = ownOf(l.word), pinned = st ? row.audio_label : row.label;
+    const tag = (n) => count > 1 ? `<${l.word} ${n}–${n + count - 1}>` : `<${l.word} ${n}>`;
+    const opts = [`<option value="auto"${pinned ? "" : " selected"}>Auto${pinned ? "" : ` (${esc(spanOf(l))})`}</option>`];
+    // H3 numbers references by position, with no gaps: a mod can take any tag up to the last one its kind fills.
+    const filled = own + ((S.mirror && S.mirror.labels) || []).filter((x) => x.word === l.word).reduce((n, x) => n + x.last - x.first + 1, 0);
+    const last = Math.max(Math.min(TAG_MAX[l.word], filled) - count + 1, pinned || 0, 1);
+    for (let n = 1; n <= last; n++) {
+      const yours = n <= own;
+      opts.push(`<option value="${n}"${pinned === n ? " selected" : ""}${yours ? " disabled" : ""}>${esc(tag(n))}${yours ? " · your own reference" : ""}</option>`);
     }
-    const pinned = st ? row.audio_label : row.label;
-    return `<select data-k="${key}" data-st="${st ? 1 : ""}">${opts.join("")}<option value="auto">${pinned ? "Auto (unpin)" : "Auto"}</option></select>`;
+    const tip = own ? `Your own ${l.word.toLowerCase()} reference${own === 1 ? " takes" : "s take"} the first ${own === 1 ? "number" : own + " numbers"}; mods follow them.` : "Auto numbers mods in card order.";
+    return `<select data-k="tag" data-st="${st ? 1 : ""}" title="${esc(tip)}" aria-label="${st ? "Sound tag" : "Tag"}">${opts.join("")}</select>`;
+  }
+  // Recount the labels at once after a tag changes, by the generation's rules (picked tags where asked, Auto mods
+  // filling the numbers between them, all after your own references), until the panel's own copy comes back.
+  function relabel() {
+    if (!S.mirror) return;
+    const out = [];
+    for (const word of ["Picture", "Video", "Audio", "+"]) {
+      const items = (S.mirror.labels || []).filter((l) => l.word === word).map((l) => {
+        const st = SOUND.test(l.mod), r = S.rows.find((x) => x.mod === l.mod.replace(SOUND, ""));
+        return { mod: l.mod, count: l.last - l.first + 1, want: word === "+" || !r ? 0 : +((st ? r.audio_label : r.label) || 0) };
+      });
+      const explicit = items.filter((e) => e.want).sort((x, y) => x.want - y.want), auto = items.filter((e) => !e.want);
+      let pos = 1 + ownOf(word);
+      while (explicit.length || auto.length) {
+        const e = explicit.length && (explicit[0].want <= pos || !auto.length) ? explicit.shift() : auto.shift();
+        out.push({ mod: e.mod, word, first: pos, last: pos + e.count - 1 });
+        pos += e.count;
+      }
+    }
+    S.mirror.labels = out;
   }
   function labelsFor(name) {
     const out = [];
@@ -182,7 +210,6 @@
     const sound = !!(it && it.has_audio && !audio), sent = row.use_audio !== false;   // 1.5.2: a picture/video mod's saved soundtrack
     const inf = row.influence_pct == null ? 100 : row.influence_pct;
     const sub = it ? [it.concept && it.concept !== "generic" ? RS.label(it.concept) : "", it.kind, it.length].filter(Boolean).join(" · ") : "not in your mods folder";
-    const chips = labelsFor(row.mod).map(([t, au, st]) => `<span class="lchip${au ? " au" : ""}" title="${st ? "its soundtrack" : ""}">${esc(t)}${st ? " voice" : ""}</span>`).join("");
     const open = S.open[row.mod];
     return `<div class="acard${on ? "" : " off"}" data-i="${i}" draggable="true" title="Drag onto another card to swap their places in the reference order. Right-click for more.">
       <div class="top">${thumb(it) ? `<img class="thumb" src="${thumb(it)}" alt="">` : `<span class="thumb"></span>`}
@@ -192,11 +219,10 @@
       ${audio ? `<div class="asnd">${cleanBox(row)}</div>`
               : `<div class="dial"><span>Influence</span><input type="range" min="0" max="100" step="5" value="${inf}" data-k="influence_pct" aria-label="Influence"><b>${inf}</b></div>`}
       ${sound ? `<div class="asnd"><span title="The soundtrack saved with this mod">♪ Its sound</span><select data-k="use_audio" aria-label="Its sound"><option value="1"${sent ? " selected" : ""}>sent</option><option value="0"${sent ? "" : " selected"}>left out</option></select>${sent ? cleanBox(row) : ""}</div>` : ""}
-      <div class="chips">${on ? chips : `<span class="small muted">off: kept here, not sent</span>`}<span class="grow"></span><button class="small" data-k="more">${open ? "Less ▴" : "More ▾"}</button></div>
+      <div class="chips">${on ? `<label class="tag">Tag${tagSelect(row, false)}</label>${sound && sent ? `<label class="tag">Sound tag${tagSelect(row, true)}</label>` : ""}`
+                              : `<span class="small muted">off: kept here, not sent</span>`}<span class="grow"></span><button class="small" data-k="more">${open ? "Less ▴" : "More ▾"}</button></div>
       ${open ? `<div class="amore">
         ${multi ? `<label class="fld">Send as<select data-k="send_as">${SEND_AS.map(([v, l]) => `<option value="${v}"${v === sendAs ? " selected" : ""}>${l}</option>`).join("")}</select></label>` : ""}
-        <label class="fld">Label${labelSelect(row, false, "labelpos")}</label>
-        ${sound && sent ? `<label class="fld">Sound label${labelSelect(row, true, "labelpos")}</label>` : ""}
         <div style="grid-column:1/3"><button class="small" data-k="remove">Remove from armed</button></div></div>` : ""}
     </div>`;
   }
@@ -237,7 +263,7 @@
     const optText = OPTIONS.map(([k, , ch]) => (ch.find(([v]) => String(v) === String(ctl[k])) || ch[0])[1]).join(" · ");
     $("aSide").innerHTML = `
       <div class="sidebox"><div class="row"><span class="cap">Reference order</span><span class="grow"></span><button class="small" data-act="copy">Copy</button></div>
-        <span class="small muted">What the model reads, in order, and the label to write. A start image or references of the generation's own come first and move these up.</span>
+        <span class="small muted">What the model reads, in order, and the label to write. ${esc(ownText()) || "A start image or references of your own come first and move these up."}</span>
         ${labels.length ? labels.map((l) => { const base = l.mod.replace(/ \(soundtrack\)$/, ""), it = S.byName[base];
           const span = spanOf(l);
           return `<div class="aref" draggable="true" data-mod="${esc(base)}" data-st="${SOUND.test(l.mod) ? 1 : ""}" data-word="${l.word}" title="Drag to change the order">${thumb(it) ? `<img src="${thumb(it)}" alt="">` : `<span class="ph"></span>`}<div><span class="lchip${l.word === "Audio" ? " au" : ""}">${esc(span)}</span> ${esc(l.mod.split("/").pop())}</div></div>`; }).join("")
@@ -253,6 +279,12 @@
         <label class="inline small"><input type="checkbox" data-act="share"${m.share ? " checked" : ""}> Also use for Showrunner, Deepy and API tasks</label></div>`;
   }
 
+  // 1.6.8: the Generator form's own references, which take the first numbers.
+  function ownText() {
+    const own = (S.mirror && S.mirror.own) || {}, parts = [];
+    for (const w of ["Picture", "Video", "Audio"]) { const n = +(own[w] || 0); if (n) parts.push(n === 1 ? `<${w} 1>` : `<${w} 1–${n}>`); }
+    return parts.length ? `Your own references come first: ${parts.join(", ")}.` : "";
+  }
   function refRows(labels) {
     return labels.length ? labels.map((l) => { const base = l.mod.replace(SOUND, ""), it = S.byName[base];
       return `<div class="aref" draggable="true" data-mod="${esc(base)}" data-st="${SOUND.test(l.mod) ? 1 : ""}" data-word="${esc(l.word)}" title="Drag to change the order">${thumb(it) ? `<img src="${thumb(it)}" alt="">` : `<span class="ph"></span>`}<div><span class="lchip${l.word === "Audio" ? " au" : ""}">${esc(spanOf(l))}</span> ${esc(l.mod.split("/").pop())}</div></div>`; }).join("")
@@ -370,7 +402,7 @@
   }
   function cardMenu(e, i) {
     const r = S.rows[i], at = entryOf(r.mod, false), on = r.on !== false;
-    const front = at ? (at.word === "+" ? "+1" : at.word + " 1") : "";
+    const front = at ? (at.word === "+" ? "+1" : at.word + " " + (1 + ownOf(at.word))) : "";
     RS.menu(e, [
       [r.mod.split("/").pop()],
       at && at.i > 0 ? ["Move to the front (" + front + ")", () => edit(() => moveTo(r.mod, false, 0), true)] : null,
@@ -477,13 +509,24 @@
         else if (k === "strength") r.strength = +t.value;
         else if (k === "influence_pct") { if (+t.value >= 100) delete r.influence_pct; else r.influence_pct = +t.value; }
         else if (k === "send_as") { r.as_video = t.value === "video"; if (t.value === "sheet") r.send_as = "sheet"; else delete r.send_as; delete r.label; }
-        else if (k === "labelpos") {
-          const st = !!t.dataset.st;
+        else if (k === "tag") {
+          const st = !!t.dataset.st, labels = (S.mirror && S.mirror.labels) || [];
+          const me = labels.find((l) => l.mod === (st ? r.mod + " (soundtrack)" : r.mod));
           if (t.value === "auto") { if (st) delete r.audio_label; else delete r.label; }
-          else moveTo(r.mod, st, +t.value);
+          else {
+            const n = +t.value;
+            // A mod already pinned to that tag swaps to this one's place.
+            for (const l of labels) {
+              if (!me || l === me || l.word !== me.word) continue;
+              const ost = SOUND.test(l.mod), o = S.rows.find((x) => x.mod === l.mod.replace(SOUND, ""));
+              if (o && (ost ? o.audio_label : o.label) === n) { if (ost) o.audio_label = me.first; else o.label = me.first; }
+            }
+            if (st) r.audio_label = n; else r.label = n;
+          }
+          relabel();
         }
         else if (k === "use_audio") { r.use_audio = t.value === "1"; if (!r.use_audio) delete r.audio_label; }
-      }, k === "on" || k === "labelpos");
+      }, k === "on" || k === "tag");
     });
     groups.addEventListener("click", (e) => {
       const b = e.target.closest("button"); if (!b) return;
@@ -563,6 +606,13 @@
       render(); if (S.pick) renderPicker();
       b.disabled = false;
       toast(`Mod list refreshed: ${S.items.length} ${flux() ? "Flux" : "H3"} mod${S.items.length === 1 ? "" : "s"}.`);
+    });
+    // 1.6.8: references loaded on the Generator form move the mods' numbers, so moving the pointer onto the panel
+    // re-reads them (at most every few seconds, never in the middle of an edit).
+    document.documentElement.addEventListener("pointerenter", () => {
+      if (Date.now() - S.lastEdit < 2000 || Date.now() - (S.lastAsk || 0) < 4000 || !(box(MODELS[S.model].state) || {}).value) return;
+      S.lastAsk = Date.now();
+      send({ op: "refresh" });
     });
     // Coming back to the page (another tab, Create, the Library) picks up new mods quietly.
     document.addEventListener("visibilitychange", () => { if (!document.hidden) loadItems().then(() => { render(); if (S.pick) renderPicker(); }); });
