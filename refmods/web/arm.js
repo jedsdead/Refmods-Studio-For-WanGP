@@ -14,7 +14,7 @@
   const S = { model: urlModel === "flux" ? "flux" : (!RS.compact && RS.store("refmods.armModel") === "flux" ? "flux" : "h3"), all: [],
               raw: null, mirror: null, rows: [], packs: [], items: [], byName: {}, packList: [],
               lastEdit: 0, timer: null, open: {}, pick: null, options: false, asked: false };
-  const SEND_AS = [["pictures", "separate pictures"], ["sheet", "contact sheet"], ["video", "one video"]];
+  const SEND_AS = [["pictures", "separate pictures"], ["sheet", "contact sheet"], ["video", "one video"], ["group", "one label, full size"]];
   const OPTIONS = [
     ["fit_to_output", "Fit mods to the output size", [[true, "on"], [false, "off"]]],
     ["shrink_method", "Shrink method", [["reencode", "re-encode"], ["fast", "fast"]]],
@@ -203,7 +203,7 @@
     if (flux()) return fluxCard(row, i);
     const it = S.byName[row.mod], on = row.on !== false, audio = isAudio(it);
     const multi = it && it.kind === "image" && pictures(it) > 1;
-    const sendAs = row.send_as === "sheet" ? "sheet" : row.as_video ? "video" : "pictures";
+    const sendAs = row.send_as === "sheet" || row.send_as === "group" ? row.send_as : row.as_video ? "video" : "pictures";
     const sound = !!(it && it.has_audio && !audio), sent = row.use_audio !== false;   // 1.5.2: a picture/video mod's saved soundtrack
     const inf = row.influence_pct == null ? 100 : row.influence_pct;
     const sub = it ? [it.concept && it.concept !== "generic" ? RS.label(it.concept) : "", it.kind, it.length].filter(Boolean).join(" · ") : "not in your mods folder";
@@ -505,7 +505,7 @@
         if (k === "on") { if (t.checked) delete r.on; else r.on = false; }
         else if (k === "strength") r.strength = +t.value;
         else if (k === "influence_pct") { if (+t.value >= 100) delete r.influence_pct; else r.influence_pct = +t.value; }
-        else if (k === "send_as") { r.as_video = t.value === "video"; if (t.value === "sheet") r.send_as = "sheet"; else delete r.send_as; delete r.label; }
+        else if (k === "send_as") { r.as_video = t.value === "video"; if (t.value === "sheet" || t.value === "group") r.send_as = t.value; else delete r.send_as; delete r.label; }
         else if (k === "tag") {
           const st = !!t.dataset.st, labels = (S.mirror && S.mirror.labels) || [];
           const me = labels.find((l) => l.mod === (st ? r.mod + " (soundtrack)" : r.mod));

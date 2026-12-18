@@ -330,11 +330,12 @@ def is_minimax_h3_refmod_capable(model_type, get_base_model_type_fn=None) -> boo
 class _RefModImageSentinel:
     """Stands in for a single-frame ("image kind") reference. Carries an
     already-encoded, already-weighted VAE latent [1, 24, 1, H, W]."""
-    __slots__ = ("latent", "hide_ref", "enc", "max_short", "label_first", "sheet", "influence")
+    __slots__ = ("latent", "hide_ref", "enc", "max_short", "label_first", "sheet", "influence", "group_tail")
 
     def __init__(self, latent: torch.Tensor):
         self.latent = latent
         self.hide_ref = False
+        self.group_tail = False   # 1.7.0: a picture after the first of a mod sent as one label, full size
         self.enc = None   # presentation payload: dict or None
         self.influence = None     # 1.1: the row's condition timestep, or None for the model's default
         self.max_short = None     # fork: the row's "Max size" (short edge, px)
@@ -841,6 +842,62 @@ def _install_model_def_patch() -> None:
          "against MiniMax H3's audio-reference pre-flight check")
 
 
+def _install_group_label_patch(Pipeline) -> None:
+    """1.7.0, "Send as: One picture label, full size": the text encoder is shown several pictures after one
+    <Picture N>. A mod's first picture carries the others' encoder frames ("extra_frames"); each goes in as one
+    more vision block right after the first, before the next label. The prompt cache key includes them."""
+    try:
+        from models.minimax_h3 import text_encoder as h3_te
+    except Exception as e:
+        _log(f"could not reach MiniMax H3's text encoder ({e!r}); a mod sent as one picture label, full size, "
+             f"will show the text encoder its first picture only")
+        return
+    TextEncoder = h3_te.MiniMaxH3TextEncoder
+    if not getattr(TextEncoder, "_rs_group_labels", False) and hasattr(TextEncoder, "_presentation"):
+        _orig_presentation = TextEncoder._presentation
+
+        @functools.wraps(_orig_presentation)
+        def patched_presentation(self, prompt, items, *args, **kwargs):
+            entries = _orig_presentation(self, prompt, items, *args, **kwargs)
+            extras = [item.get("extra_frames") for item in items or []
+                      if isinstance(item, dict) and item.get("type") == "image" and "frames" in item]
+            if not any(extras):
+                return entries
+            out, index, pending = [], -1, None
+            for entry in entries:
+                out.append(entry)
+                if isinstance(entry, dict):
+                    if not entry.get("video"):
+                        index += 1
+                        pending = extras[index] if index < len(extras) else None
+                elif pending and entry == h3_te.VISION_END:
+                    for frames in pending:
+                        out.extend((h3_te.VISION_START, {"frames": frames, "video": False}, h3_te.VISION_END))
+                    pending = None
+            return out
+
+        TextEncoder._presentation = patched_presentation
+        TextEncoder._rs_group_labels = True
+    if not getattr(Pipeline, "_rs_group_cache_key", False) and hasattr(Pipeline, "_prompt_cache_key"):
+        _orig_key = Pipeline._prompt_cache_key
+
+        @functools.wraps(_orig_key)
+        def patched_prompt_cache_key(self, prompt, presentation, *args, **kwargs):
+            key = _orig_key(self, prompt, presentation, *args, **kwargs)
+            extra = [frames for item in presentation or [] if isinstance(item, dict)
+                     for frames in (item.get("extra_frames") or [])]
+            if not extra:
+                return key
+            import hashlib
+            digest = hashlib.sha256()
+            for frames in extra:
+                self._update_tensor_digest(digest, frames)
+            return tuple(key) + ("refmods-group", digest.digest())
+
+        Pipeline._prompt_cache_key = patched_prompt_cache_key
+        Pipeline._rs_group_cache_key = True
+
+
 def install_patches() -> Optional[str]:
     """Apply the monkeypatches. Returns None on success, or an error string
     (also printed) if Wan2GP's MiniMax H3 module could not be found -- e.g.
@@ -860,6 +917,7 @@ def install_patches() -> Optional[str]:
     if getattr(Pipeline, _PATCH_MARKER, False):
         return None  # already patched (e.g. plugin reloaded)
 
+    _install_group_label_patch(Pipeline)
     _orig_add_image_reference = Pipeline._add_image_reference
     _orig_add_video_reference = Pipeline._add_video_reference
     _orig_add_audio_reference = getattr(Pipeline, "_add_audio_reference", None)
@@ -1578,6 +1636,25 @@ def _build_refmod_sentinels(pipeline_self, state_json: str, window_no=None, imag
             sentinel.enc = _enc_stack(mod, eff, shown)
             sentinel.picture_encs = [_enc_item(mod, "image", j, eff) for j in range(latent.shape[2])]
             video_sentinels.append(sentinel)
+        elif pictures and send_as == "group" and latent.shape[2] > 1:
+            # 1.7.0, "One picture label, full size": every picture is its own full-size image reference, but the
+            # text encoder is shown them all after one <Picture N> (see _install_group_label_patch). The pictures
+            # after the first go in after every other picture (see the end of this function), so the references
+            # stay in the order of their labels. "Copies" repeats the whole group, one label each.
+            t = latent.shape[2]
+            for _ in range(copies):
+                head = None
+                for j in range(t):
+                    sentinel = _RefModImageSentinel(latent[:, :, j:j + 1])
+                    enc = _enc_item(mod, "image", j, eff)
+                    if head is None:
+                        head = sentinel
+                        sentinel.enc = dict(enc, extra_frames=[]) if isinstance(enc, dict) else enc
+                    else:
+                        sentinel.group_tail = True
+                        if isinstance(head.enc, dict) and isinstance(enc, dict) and enc.get("frames") is not None:
+                            head.enc["extra_frames"].append(enc["frames"])
+                    image_sentinels.append(sentinel)
         elif pictures:
             # An "image" mod can still have more than one latent frame if
             # several still images were stacked together at extraction time
@@ -1720,7 +1797,11 @@ def _build_refmod_sentinels(pipeline_self, state_json: str, window_no=None, imag
     for kind, groups in (("image", image_groups), ("video", video_groups), ("audio", audio_groups)):
         ordered[kind] = _order_by_label(groups, int(offsets.get(kind, 0) or 0), kind)
     flat = lambda groups: [s for _w, _n, sentinels in groups for s in sentinels]
-    return (flat(ordered["image"]), flat(ordered["video"]), flat(ordered["audio"]),
+    images = flat(ordered["image"])
+    # 1.7.0: a full-size group's other pictures last, so every <Picture N> still meets its reference in order.
+    images = ([s for s in images if not getattr(s, "group_tail", False)]
+              + [s for s in images if getattr(s, "group_tail", False)])
+    return (images, flat(ordered["video"]), flat(ordered["audio"]),
             total_tokens, retention, window_mode)
 
 
@@ -1749,6 +1830,11 @@ def _named(sentinel, name, want):
     return sentinel
 
 
+def _label_count(sentinels) -> int:
+    """How many labels a mod's sentinels take: one each, except 1.7.0's full-size group (one in all)."""
+    return sum(0 if getattr(s, "group_tail", False) else 1 for s in sentinels)
+
+
 def _order_by_label(groups, offset, kind):
     """Order one kind's mods so each lands on the label number picked for it.
 
@@ -1766,11 +1852,11 @@ def _order_by_label(groups, offset, kind):
         else:
             group = auto.pop(0)
         ordered.append(group)
-        position += len(group[2])
+        position += _label_count(group[2])
     if any(g[0] for g in groups):
         plan, position = [], offset + 1
         for want, name, sentinels in ordered:
-            count = len(sentinels)
+            count = _label_count(sentinels)
             label = (f"<{_LABEL_WORDS[kind]} {position}>" if count == 1
                      else f"<{_LABEL_WORDS[kind]} {position}>-<{_LABEL_WORDS[kind]} {position + count - 1}>")
             plan.append(f"'{name}' -> {label}" + (f" (asked for {want})" if want and want != position else ""))
@@ -2713,9 +2799,10 @@ def _install_influence_hook() -> None:
 
 def _row_send_as(row) -> str:
     """fork.38: how a multi-picture row is sent -- "pictures" (one reference
-    each), "video" (one video reference) or "sheet" (one contact sheet)."""
-    if str(row.get("send_as") or "") == "sheet":
-        return "sheet"
+    each), "video" (one video reference), "sheet" (one contact sheet) or, 1.7.0,
+    "group" (one reference each, all under one <Picture N>)."""
+    if str(row.get("send_as") or "") in ("sheet", "group"):
+        return str(row.get("send_as"))
     return "video" if row.get("as_video") else "pictures"
 
 

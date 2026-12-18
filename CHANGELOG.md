@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.7.0] — 2026-12-18
+
+- **New "Send as" choice: one label, full size** (Arm cards, Classic controls and packs), for mods with several
+  pictures. Each picture is still its own full-size reference, but the prompt addresses them all as one
+  `<Picture N>`: the text encoder sees every picture after that one label. The pictures after the first go in after
+  every other picture, so the other labels still line up with their references. Experimental: H3 wasn't trained with
+  several pictures under one label. Separate pictures, contact sheet and one video are unchanged.
+
 ## [1.6.9] — 2026-12-16
 
 - The card's **Tag** dropdown offers every tag, as Classic controls do (`<Picture 1>`–`<Picture 20>`,

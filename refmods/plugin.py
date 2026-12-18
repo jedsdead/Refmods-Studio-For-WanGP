@@ -208,6 +208,8 @@ def _autoarm_summary(config: dict) -> str:
         bits = [f"×{float(row.get('strength', 1.0)):.2f}"]
         if row.get("send_as") == "sheet":
             bits.append("contact sheet")
+        elif row.get("send_as") == "group":
+            bits.append("one picture label, full size")
         elif row.get("as_video"):
             bits.append("as one video")
         if int(row.get("copies") or 1) > 1:
@@ -364,7 +366,7 @@ def _row_restore_updates(row, kind):
     multi = (kind == "image" and bool(meta) and _is_picture_mod(meta)
              and int(meta.get("latent_t", 1) or 1) > 1)
     has_audio = bool(meta) and meta.get("kind") != "audio" and bool(meta.get("has_audio"))
-    send_as = (("sheet" if row.get("send_as") == "sheet" else "video" if row.get("as_video") else "pictures")
+    send_as = ((row.get("send_as") if row.get("send_as") in ("sheet", "group") else "video" if row.get("as_video") else "pictures")
                if multi else "pictures")
     as_video = send_as == "video"
     use_audio = bool(row.get("use_audio", True))
@@ -513,8 +515,10 @@ def _label_number(value):
 
 
 # fork.38: how a multi-picture image row is sent (was the "Send as one video" box).
-SEND_AS_UI = [("Separate pictures", "pictures"), ("One video", "video"), ("Contact sheet", "sheet")]
-SEND_AS_SHORT = [("pictures", "pictures"), ("one video", "video"), ("contact sheet", "sheet")]
+SEND_AS_UI = [("Separate pictures", "pictures"), ("One video", "video"), ("Contact sheet", "sheet"),
+              ("One picture label, full size", "group")]   # 1.7.0
+SEND_AS_SHORT = [("pictures", "pictures"), ("one video", "video"), ("contact sheet", "sheet"),
+                 ("one label, full size", "group")]
 
 PANEL_CSS = """<style>
 .rs-panel .rs-packrow { gap: 6px !important; align-items: center; flex-wrap: wrap; }
@@ -526,7 +530,7 @@ PANEL_CSS = """<style>
 def _send_as(value) -> str:
     """"pictures" / "video" / "sheet" from the row's Send-as value (older
     callers pass the old checkbox's True / False)."""
-    if value in ("pictures", "video", "sheet"):
+    if value in ("pictures", "video", "sheet", "group"):
         return value
     return "video" if value is True else "pictures"
 
@@ -548,8 +552,8 @@ def _rows_payload(values, keep_off=False):
             send_as = _send_as(as_video)
             row = {"mod": name, "strength": strength, "as_video": send_as == "video",
                    "use_audio": bool(use_audio)}
-            if send_as == "sheet":
-                row["send_as"] = "sheet"
+            if send_as in ("sheet", "group"):
+                row["send_as"] = send_as
             if _label_number(label):
                 row["label"] = _label_number(label)
             if use_audio and _label_number(audio_label):
@@ -717,7 +721,7 @@ def _label_entries(rows, own=None):
         if _is_picture_mod(meta):
             if as_video == "video" and latent_t > 1:
                 videos.append((name, 1, label))
-            elif as_video == "sheet" and latent_t > 1:
+            elif as_video in ("sheet", "group") and latent_t > 1:   # 1.7.0: "group" also takes one label
                 pictures.append((name, 1, label))
             else:
                 pictures.append((name, latent_t, label))
@@ -757,7 +761,7 @@ def _format_label_line(rows):
         if _is_picture_mod(meta):
             if as_video == "video" and latent_t > 1:
                 videos.append((name, 1, label))
-            elif as_video == "sheet" and latent_t > 1:
+            elif as_video in ("sheet", "group") and latent_t > 1:   # 1.7.0: "group" also takes one label
                 pictures.append((name, 1, label))
             else:
                 pictures.append((name, latent_t, label))
@@ -819,6 +823,8 @@ def builder_mod_entries(state):
                 out.append(dict(entry, kind="video", count=1))
             elif send_as == "sheet" and latent_t > 1:
                 out.append(dict(entry, kind="picture", count=1, sheet=True))
+            elif send_as == "group" and latent_t > 1:   # 1.7.0: every picture, one label
+                out.append(dict(entry, kind="picture", count=1))
             else:
                 out.append(dict(entry, kind="picture", count=latent_t))
         elif kind == "video":

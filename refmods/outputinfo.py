@@ -47,6 +47,8 @@ def h3_summary(payload: dict, labels: str = "") -> str:
         extra = []
         if row.get("send_as") == "sheet":
             extra.append("as a contact sheet")
+        elif row.get("send_as") == "group":
+            extra.append("as one picture label, full size")
         elif row.get("as_video"):
             extra.append("as one video")
         if row.get("use_audio") is False:

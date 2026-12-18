@@ -549,8 +549,8 @@ def _clean_member(m):
         m["strength"] = 1.0
     send_as = m.pop("send_as", None) or ("video" if m.get("as_video") else "pictures")
     m["as_video"] = send_as == "video"
-    if send_as == "sheet":
-        m["send_as"] = "sheet"
+    if send_as in ("sheet", "group"):
+        m["send_as"] = send_as
     m["use_audio"] = m.get("use_audio", True) is not False
     try:   # 1.1: Influence, 0..100; 100 (the model's default) isn't stored
         influence = round(max(0.0, min(100.0, float(m.get("influence_pct", 100)))))

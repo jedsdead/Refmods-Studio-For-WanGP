@@ -4,7 +4,7 @@
   "use strict";
   const RS = window.RS, $ = RS.$, esc = RS.esc, api = RS.api, act = RS.act, toast = RS.toast;
   const S = { packs: [], roles: [], kinds: [], edit: null, original: null, dirty: false, q: "", mq: "" };
-  const SEND_AS = [["pictures", "pictures"], ["video", "one video"], ["sheet", "contact sheet"]];
+  const SEND_AS = [["pictures", "pictures"], ["video", "one video"], ["sheet", "contact sheet"], ["group", "one label, full size"]];
   // The Prompt Builder's character creator, saved with the pack.
   const CHARACTER = [["name", "Name"], ["gender", "Gender"], ["age", "Age"], ["ethnicity", "Ethnicity"], ["height", "Height"],
                      ["build", "Build"], ["hairstyle", "Hairstyle"], ["haircolor", "Hair colour"], ["eyecolor", "Eye colour"],
@@ -57,7 +57,7 @@
     const rows = p.members.map((m, i) => {
       const it = item(m.mod);
       const multi = it && it.kind === "image" && /^\d+ pictures$/.test(it.length);
-      const sendAs = m.send_as === "sheet" ? "sheet" : m.as_video ? "video" : "pictures";
+      const sendAs = m.send_as === "sheet" || m.send_as === "group" ? m.send_as : m.as_video ? "video" : "pictures";
       return `<div class="member${m.on === false ? " off" : ""}${it ? "" : " missing"}" data-i="${i}" draggable="true">
         <span class="grip" title="Drag to reorder">⋮⋮</span>
         ${it ? RS.cardPic(it) : `<div class="ph">?</div>`}
@@ -109,7 +109,7 @@
         e.target.value = v; touch();
       });
       if (el.querySelector(".mSend")) el.querySelector(".mSend").addEventListener("change", (e) => {
-        m.as_video = e.target.value === "video"; if (e.target.value === "sheet") m.send_as = "sheet"; else delete m.send_as; touch(); });
+        m.as_video = e.target.value === "video"; if (e.target.value === "sheet" || e.target.value === "group") m.send_as = e.target.value; else delete m.send_as; touch(); });
       if (el.querySelector(".mSnd")) el.querySelector(".mSnd").addEventListener("change", (e) => { m.use_audio = e.target.checked; touch(); });
       el.querySelector(".mOn").addEventListener("change", (e) => { if (e.target.checked) delete m.on; else m.on = false; el.classList.toggle("off", !e.target.checked); touch(); });
       el.querySelector(".mDel").addEventListener("click", () => { p.members.splice(i, 1); touch(); renderEditor(); renderPicker(); });

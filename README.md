@@ -79,6 +79,10 @@ for each mod. Studio and the panels always show the same armed mods.
   your own references hold, moves to the nearest free number when the video is made; the reference order shows the
   labels that will be used. Dragging a card onto another swaps their places; right-click a card to move it, turn
   it off or remove it.
+- **Send as** (under **More** on a mod with several pictures, and in Classic controls): **separate pictures** (one
+  `<Picture N>` each), **contact sheet** (tiled into one picture, one `<Picture N>`), **one video** (one `<Video N>`)
+  or **one label, full size**: every picture stays a full-size reference of its own, and the text encoder sees them
+  all under one `<Picture N>`. That last one is experimental; H3 wasn't trained with several pictures under one label.
 - Picture and video mods with a saved soundtrack show **Its sound** on their card; while it's sent, and on audio
   mods, **Remove background** takes out music and noise (voices kept) for generations, without changing the mod
   (**No bg** in Classic controls).
