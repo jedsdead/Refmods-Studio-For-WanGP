@@ -1029,6 +1029,24 @@
     });
     $("wStop").addEventListener("click", () => { if (S.job) api("jobs/" + S.job + "/stop", {}); });
     $("wInsert").addEventListener("click", () => { if ($("wOut").value.trim() && setPrompt($("wOut").value)) $("wNote").textContent = "Prompt replaced on the Generator page."; });
+    // 1.7.1: Send to Video Editor, shown only while the editor plugin is loaded.
+    const toEditor = async (body, note) => { try { note((await api("editor/send", body)).message); } catch (e) { note("Couldn't reach the Video Editor: " + e.message); } };
+    $("btnEditor").addEventListener("click", () => {
+      if (!S.preview || !S.preview.text.trim()) { status("There's no prompt to send yet."); return; }
+      toEditor({ prompt: S.preview.text, seconds: S.form.duration, name: $("promptName").value.trim() }, status);
+    });
+    $("btnEditorMods").addEventListener("click", () => toEditor({ mods_only: true }, status));
+    $("wEditor").addEventListener("click", () => {
+      if (!$("wOut").value.trim()) return;
+      toEditor({ prompt: $("wOut").value, seconds: S.form.duration, name: $("promptName").value.trim() }, (m) => { $("wNote").textContent = m; });
+    });
+    const editorCheck = async () => {
+      let r = {};
+      try { r = await api("editor"); } catch (_) { r = {}; }
+      $("btnEditor").hidden = $("wEditor").hidden = !r.available;
+      $("btnEditorMods").hidden = !r.refmods;
+    };
+    editorCheck(); setInterval(editorCheck, 15000);
     $("wAppend").addEventListener("click", () => { const box = promptBox(); const t = appendWindow(box ? box.value : "", $("wOut").value, false); if (t && setPrompt(t)) $("wNote").textContent = "Appended."; });
 
     // pick up a new capture when the tab is opened again, and WanGP's theme

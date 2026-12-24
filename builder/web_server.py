@@ -65,6 +65,21 @@ def create_app(plugin, host):
                          "max_looks": core.MAX_LOOKS}
         return snap
 
+    # 1.7.1: Send to Video Editor (the wan2gp-video-editor plugin), when it's loaded.
+    @app.get("/api/editor")
+    def editor_available():
+        from . import editor_bridge
+        return editor_bridge.available()
+
+    @app.post("/api/editor/send")
+    def editor_send(body: dict = Body(...)):
+        from . import editor_bridge
+        try:
+            seconds = float(body.get("seconds")) if body.get("seconds") else None
+        except (TypeError, ValueError):
+            seconds = None
+        return editor_bridge.send(host, body.get("prompt"), seconds, body.get("name"), bool(body.get("mods_only")))
+
     @app.get("/api/thumb/{key:path}")
     def thumb(key: str):
         data = host.thumbnail(key)

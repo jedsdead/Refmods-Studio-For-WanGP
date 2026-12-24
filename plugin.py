@@ -19,6 +19,7 @@ plugin refuses to load while the old Refmods or Prompt Builder plugin is
 enabled: pipeline hooks installed twice break generation.
 """
 
+import importlib
 import json
 import shutil
 import sys
@@ -30,7 +31,7 @@ import gradio as gr
 from shared.utils.plugins import WAN2GPPlugin
 
 PLUGIN_NAME = "Refmods Studio"
-PLUGIN_VERSION = "1.7.0"
+PLUGIN_VERSION = "1.7.1"
 
 # Kept on this module so other plugins that look for Refmods by these names
 # still find it here: 2 Phases Plus checks the plugin module of an enabled
@@ -264,6 +265,12 @@ class RefmodsStudioPlugin(WAN2GPPlugin):
                     patches = sys.modules.get(f"{__package__}.refmods.patches")
                     globals()["WINDOW_MODE_DEFAULT"] = getattr(
                         patches, "WINDOW_MODE_DEFAULT", WINDOW_MODE_DEFAULT)
+                    # 1.7.1: refmods_studio_api, for other plugins (the Video Editor).
+                    try:
+                        importlib.import_module(
+                            f"{__package__}.refmods.studio_api").register()
+                    except Exception as exc:          # noqa: BLE001
+                        print(f"[{PLUGIN_NAME}] could not offer refmods_studio_api: {exc!r}")
             except Exception as exc:                  # noqa: BLE001
                 self._rs_fail(half, "could not start", exc)
 

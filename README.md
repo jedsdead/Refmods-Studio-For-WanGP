@@ -52,6 +52,10 @@ any mods in the Refmods panel. The **Prompt Builder** subtab reads them:
 - **Enhance** on Action, Sound and Music asks the prompt enhancer set in Configuration to write that box.
 - The **live preview** shows the finished prompt, with the checks under it (including the window length).
   **Insert into prompt** and **Append window** put it in the prompt box.
+- **Send to Video Editor** (shown while the Video Editor plugin is loaded) adds the prompt to the editor's timeline
+  as a block, a planned shot, with its length, the armed mods and the Generator page's reference pictures and audio.
+  Nothing is generated until you do it there. **Mods to Video Editor** arms the armed mods on the editor's Generate
+  page.
 - **Library…** lists your saved prompts with search, stars and categories, and arms the packs a prompt used.
   **Load most recent** and **Load from file…** are beside it.
 
@@ -146,6 +150,23 @@ creating, decoding, strength previews, encoder frames and soundtracks.
   switch that keeps a mod in the pack but leaves it out when the pack is added.
 - **Setup** checks that Refmods is hooked into the chosen model, shows the mods Showrunner, Deepy and API tasks
   get, and says where everything is kept.
+
+## For other plugins
+
+Studio offers a small module, `refmods_studio_api`, to plugins running in the same WanGP (the Video Editor uses it):
+
+```python
+import refmods_studio_api as rs   # registered when Studio loads
+rs.version                        # 1; goes up when anything below changes shape
+rs.list_mods()                    # the Library's mods: id ("h3:<name>" / "flux:<name>"), name, folder, kind, length,
+                                  # has_audio, description, concept, packs...
+rs.thumb(mod_id, big=False)       # JPEG bytes of a mod's preview, or None
+rs.state_rows([{"id": "h3:chars/mara", "strength": 1.0, "on": True}])
+                                  # the value for custom_settings["h3_refmod_state"] (JSON), or None
+```
+
+A pick can also carry the Arm page's options: `send_as` (pictures, sheet, video, group), `use_audio`, `label`,
+`audio_label`, `influence_pct` and `clean`.
 
 ## Installing
 

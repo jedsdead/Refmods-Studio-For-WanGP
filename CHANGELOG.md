@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.7.1] — 2026-12-24
+
+- **Send to Video Editor** in the Prompt Builder (beside Insert into prompt, and in Write), shown while the Video
+  Editor plugin is loaded: the prompt goes onto the editor's timeline as a block with its length, the armed mods and
+  the Generator page's reference pictures and audio (files from Gradio's temporary folder are copied into Studio's
+  data folder first). **Mods to Video Editor** arms the armed mods on the editor's Generate page.
+- **`refmods_studio_api`** for other plugins in the same WanGP: `list_mods()`, `thumb()`, `state_rows()` and
+  `version` (see "For other plugins" in the README).
+
 ## [1.7.0] — 2026-12-18
 
 - **New "Send as" choice: one label, full size** (Arm cards, Classic controls and packs), for mods with several

@@ -22,6 +22,8 @@
 
 <div class="toolbar">
   <button id="btnInsert" class="primary" title="Replace the Generator page's prompt with this one">Insert into prompt</button>
+  <button id="btnEditor" hidden title="Add this prompt to the Video Editor's timeline as a block (a planned shot), with the armed mods and the Generator page's reference pictures and audio. Nothing is generated until you do it there.">Send to Video Editor</button>
+  <button id="btnEditorMods" hidden title="Arm the armed mods on the Video Editor's Generate page">Mods to Video Editor</button>
   <button id="btnAppend" title="Add this as the next sliding window">Append window</button>
   <button id="btnScene" title="Add this as a new scene: a window with no overlap">Append as new scene</button>
   <span class="sep"></span>
@@ -211,7 +213,7 @@
     <div class="row"><label class="inline"><input id="wThink" type="checkbox"> Think</label><span class="grow"></span><button type="button" id="wGo" class="primary">Write</button><button type="button" id="wStop">Stop</button></div>
     <textarea id="wOut" rows="12" placeholder="The written prompt appears here, ready to edit"></textarea>
     <div id="wNote" class="muted small"></div>
-    <div class="row"><button type="button" id="wInsert">Insert into prompt</button><button type="button" id="wAppend">Append window</button><span class="grow"></span><button value="close">Close</button></div>
+    <div class="row"><button type="button" id="wInsert">Insert into prompt</button><button type="button" id="wEditor" hidden title="Add this prompt to the Video Editor's timeline as a block">Send to Video Editor</button><button type="button" id="wAppend">Append window</button><span class="grow"></span><button value="close">Close</button></div>
   </form>
 </dialog>
 
