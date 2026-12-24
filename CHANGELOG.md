@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.7.2] — 2026-12-24
+
+- Send to Video Editor deletes its copies of the pictures and audio once the editor has taken the block (the editor
+  keeps its own copies). If the editor has no folder of its own to copy them into, they're kept; any send older than
+  a week is cleared either way.
+
 ## [1.7.1] — 2026-12-24
 
 - **Send to Video Editor** in the Prompt Builder (beside Insert into prompt, and in Write), shown while the Video

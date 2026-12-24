@@ -69,9 +69,9 @@ def _keep(item, folder, kind):
     return target
 
 
-def _sources(settings):
-    """The Generator page's own reference pictures and audio references, as lasting file paths."""
-    folder = str(data_dir() / "editor_sends" / time.strftime("%Y%m%d-%H%M%S"))
+def _sources(settings, folder):
+    """The Generator page's own reference pictures and audio references, as file paths that last until the editor
+    has copied them (temporary ones are copied into ``folder``)."""
     vpt = str(settings.get("video_prompt_type") or "")
     apt = str(settings.get("audio_prompt_type") or "")
     pictures = []
@@ -100,6 +100,17 @@ def _armed(host):
     return json.dumps(payload) if payload["rows"] else None
 
 
+def _prune(root, days=7):
+    """Remove sends older than ``days`` (the editor has its own copies long before then)."""
+    try:
+        cutoff = time.time() - days * 86400
+        for entry in os.scandir(root):
+            if entry.is_dir() and entry.stat().st_mtime < cutoff:
+                shutil.rmtree(entry.path, ignore_errors=True)
+    except OSError:
+        pass
+
+
 def send(host, prompt, seconds=None, name=None, mods_only=False) -> dict:
     module = inbox()
     if module is None:
@@ -120,12 +131,23 @@ def send(host, prompt, seconds=None, name=None, mods_only=False) -> dict:
         return {"ok": False, "message": "There's no prompt to send yet."}
     with host._lock:
         settings = dict(host.settings)
-    pictures, audio = _sources(settings)
+    folder = str(data_dir() / "editor_sends" / f"{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:4]}")
+    pictures, audio = _sources(settings, folder)
     try:
         ok = bool(module.send_block(prompt, seconds=seconds or None, name=(name or None), refmods=refmods,
                                     references=pictures, audio=audio))
     except Exception as exc:                           # noqa: BLE001
-        return {"ok": False, "message": f"The Video Editor didn't take the block: {exc}"}
+        ok, error = False, exc
+    else:
+        error = None
+    # 1.7.2: the editor copies the pictures and audio into its own folder (RECEIVE_DIR) before send_block returns,
+    # so this send's copies are no longer needed once it has taken the block. Without that folder it keeps the
+    # paths it was given, so they stay; sends older than a week are cleared either way.
+    if ok and os.path.isdir(folder) and getattr(module, "RECEIVE_DIR", None):
+        shutil.rmtree(folder, ignore_errors=True)
+    _prune(os.path.dirname(folder))
+    if error is not None:
+        return {"ok": False, "message": f"The Video Editor didn't take the block: {error}"}
     if not ok:
         return {"ok": False, "message": "The Video Editor didn't take the block."}
     bits = []
