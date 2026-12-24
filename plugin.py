@@ -31,7 +31,7 @@ import gradio as gr
 from shared.utils.plugins import WAN2GPPlugin
 
 PLUGIN_NAME = "Refmods Studio"
-PLUGIN_VERSION = "1.7.2"
+PLUGIN_VERSION = "1.8.0"
 
 # Kept on this module so other plugins that look for Refmods by these names
 # still find it here: 2 Phases Plus checks the plugin module of an enabled
@@ -42,8 +42,13 @@ PlugIn_Id = "H3RefMods"
 NONE_CHOICE = "(none)"
 WINDOW_MODE_DEFAULT = "still"
 
-HALVES = ("refmods", "builder")
-HALF_LABELS = {"refmods": "Refmods", "builder": "Prompt Builder"}
+HALVES = ("refmods", "builder", "showrunner")
+HALF_LABELS = {"refmods": "Refmods", "builder": "Prompt Builder", "showrunner": "Showrunner Integration"}
+
+# 1.8: the standalone Showrunner Refmods Integration, now Studio's third part. While it's enabled, Studio's own
+# copy stays off (both would hook Showrunner) and says so; Studio itself still loads.
+STANDALONE_SHOWRUNNER = {"folders": ("showrunner-refmods", "Showrunner-Refmods-Integration"),
+                         "markers": ('PlugIn_Id = "ShowrunnerRefMods"',)}
 
 # Folder names and code markers of the old plugins. A marker catches a clone
 # under another folder name, including g3n3rativ3's original port, which
@@ -145,6 +150,21 @@ def old_plugins_enabled():
     return found
 
 
+def standalone_showrunner_enabled():
+    """The folder of the standalone Showrunner Refmods Integration, if it's enabled, else None."""
+    for folder in _wgp_config().get("enabled_plugins") or []:
+        if folder == HERE.name:
+            continue
+        code = ""
+        try:
+            code = (HERE.parent / folder / "plugin.py").read_text(encoding="utf-8", errors="ignore")
+        except Exception:                             # noqa: BLE001
+            pass
+        if folder in STANDALONE_SHOWRUNNER["folders"] or any(m in code for m in STANDALONE_SHOWRUNNER["markers"]):
+            return folder
+    return None
+
+
 def import_old_builder_data():
     """
     Copy a 4.3-or-earlier Prompt Builder's data in, once.
@@ -199,6 +219,9 @@ def _load_half(half):
     if half == "refmods":
         from .refmods import plugin as module
         return module, module.MiniMaxH3RefModsPlugin()
+    if half == "showrunner":
+        from .showrunner import plugin as module
+        return module, module.ShowrunnerRefModsPlugin()
     from .builder import plugin as module
     return module, module.H3PromptBuilderPlugin()
 
@@ -231,8 +254,8 @@ class RefmodsStudioPlugin(WAN2GPPlugin):
         super().__init__()
         self.name = PLUGIN_NAME
         self.version = PLUGIN_VERSION
-        self.description = ("Refmods and the MiniMax H3 Prompt Builder in one "
-                            "plugin.")
+        self.description = ("Refmods, the MiniMax H3 Prompt Builder and the "
+                            "Showrunner Integration in one plugin.")
 
         self._rs_blocked = old_plugins_enabled()
         if self._rs_blocked:
@@ -254,6 +277,17 @@ class RefmodsStudioPlugin(WAN2GPPlugin):
                 print(f"[{PLUGIN_NAME}] {HALF_LABELS[half]} is turned off in "
                       "the settings")
                 continue
+            if half == "showrunner":
+                standalone = standalone_showrunner_enabled()
+                if standalone:
+                    self._rs_errors[half] = (f"is off while the standalone Showrunner Refmods Integration "
+                                             f"(folder {standalone}) is enabled: disable it in Plugin Manager "
+                                             f"and restart WanGP")
+                    print(f"[{PLUGIN_NAME}] {HALF_LABELS[half]} {self._rs_errors[half]}.")
+                    continue
+                if "refmods" not in self._rs_halves:
+                    print(f"[{PLUGIN_NAME}] {HALF_LABELS[half]} needs the Refmods part, which is off; skipped")
+                    continue
             try:
                 module, plugin = _load_half(half)
                 self._rs_halves[half] = plugin
@@ -444,7 +478,7 @@ class RefmodsStudioPlugin(WAN2GPPlugin):
         wrapper = (gr.Accordion(f"{PLUGIN_NAME} settings", open=False)
                    if folded else gr.Column())
         with wrapper:
-            gr.Markdown(f"{PLUGIN_NAME} {PLUGIN_VERSION}. Turn either half "
+            gr.Markdown(f"{PLUGIN_NAME} {PLUGIN_VERSION}. Turn a part "
                         "off to hide it completely. A half that's off isn't "
                         "loaded at all, so turning off Refmods also removes "
                         "its pipeline hooks. **Restart WanGP** after "
@@ -460,22 +494,26 @@ class RefmodsStudioPlugin(WAN2GPPlugin):
                 show_builder = gr.Checkbox(
                     label="Prompt Builder",
                     value=half_enabled(settings, "builder"))
+                show_showrunner = gr.Checkbox(
+                    label="Showrunner Integration",
+                    value=half_enabled(settings, "showrunner"))
                 save = gr.Button("Save", size="sm")
             status = gr.Markdown("")
         save.click(fn=self._rs_save_settings,
-                   inputs=[show_refmods, show_builder], outputs=[status])
+                   inputs=[show_refmods, show_builder, show_showrunner], outputs=[status])
 
     def studio_settings(self):
         """What the pages' Settings show: which halves are on, and anything that didn't load."""
         settings = read_settings()
         return {"version": PLUGIN_VERSION, "refmods": half_enabled(settings, "refmods"),
-                "builder": half_enabled(settings, "builder"), "path": str(_settings_path()),
+                "builder": half_enabled(settings, "builder"), "showrunner": half_enabled(settings, "showrunner"),
+                "path": str(_settings_path()),
                 "inline_new": settings.get("inline_new", True) is not False,
                 "inline_classic": settings.get("inline_classic", True) is not False,
                 "problems": [f"{HALF_LABELS[h]} {msg}" for h, msg in self._rs_errors.items()]}
 
-    def save_studio_settings(self, refmods, builder):
-        note = self._rs_save_settings(refmods, builder)
+    def save_studio_settings(self, refmods, builder, showrunner=None):
+        note = self._rs_save_settings(refmods, builder, showrunner)
         return {"ok": not note.startswith("Could not"), "note": note.replace("`", "")}
 
     @staticmethod
@@ -492,15 +530,17 @@ class RefmodsStudioPlugin(WAN2GPPlugin):
         return {"ok": True, "note": "Saved.", "inline_new": bool(show_new), "inline_classic": bool(show_classic)}
 
     @staticmethod
-    def _rs_save_settings(show_refmods, show_builder):
+    def _rs_save_settings(show_refmods, show_builder, show_showrunner=None):
         settings = read_settings()
         settings["show_refmods"] = bool(show_refmods)
         settings["show_builder"] = bool(show_builder)
+        if show_showrunner is not None:
+            settings["show_showrunner"] = bool(show_showrunner)
         try:
             write_settings(settings)
         except Exception as exc:                      # noqa: BLE001
             return f"Could not save ({type(exc).__name__}): `{_settings_path()}`."
         if not (show_refmods or show_builder):
-            return ("Saved. Both halves are off: after a restart only this "
+            return ("Saved. Refmods and the Prompt Builder are off: after a restart only this "
                     "settings tab is left.")
         return "Saved. Restart WanGP for it to take effect."

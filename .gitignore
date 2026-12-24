@@ -10,6 +10,9 @@ settings.json
 cast/
 cache/
 
+# Written by the Showrunner Integration at startup: Showrunner's directing skill with the RefMods section added.
+showrunner/skills/
+
 # No patch files in the repo or the zips.
 *.patch
 

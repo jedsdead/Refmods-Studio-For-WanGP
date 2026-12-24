@@ -1,6 +1,7 @@
 # Refmods Studio
 
-Refmods and the MiniMax H3 Prompt Builder in one WanGP plugin, on one **Refmods Studio** tab with a subtab for each.
+Refmods, the MiniMax H3 Prompt Builder and the Showrunner Integration in one WanGP plugin, on one **Refmods Studio**
+tab with a subtab for each.
 The button at the right of each page's header opens it full screen; Esc goes back.
 
 ![The Prompt Builder](docs/images/prompt-builder.png)
@@ -13,6 +14,8 @@ The button at the right of each page's header opens it full screen; Esc goes bac
 - **Prompt Builder**: builds MiniMax H3 prompts (T2VA, I2VA, FL2VA, L2VA, Ref2VA) from a form, inline under the
   prompt box and on its own subtab, with an optional panel that writes the prompt with WanGP's prompt enhancer and
   Deepy tools for H3 prompts.
+- **Showrunner Integration**: RefMods on [Showrunner](#the-showrunner-integration)'s cast cards, applied to every shot
+  that shows that cast member. Only when Showrunner is installed.
 
 The Refmods half started as Refmods For Wan GP `0.38.1-fork.58`; its guide, for how mods work, is in [`docs/refmods.md`](docs/refmods.md).
 The Prompt Builder replaces the MiniMax H3 Prompt Builder 4.x. That plugin's guide is kept in
@@ -150,6 +153,25 @@ creating, decoding, strength previews, encoder frames and soundtracks.
   switch that keeps a mod in the pack but leaves it out when the pack is added.
 - **Setup** checks that Refmods is hooked into the chosen model, shows the mods Showrunner, Deepy and API tasks
   get, and says where everything is kept.
+
+## The Showrunner Integration
+
+With Showrunner installed, each cast card gets **RefMods** pickers: a **Picture**, a **Video** and a **Voice** mod,
+each listing only mods of that kind. A shot that shows the member gets their mods, and if the shot's prompt doesn't
+name a mod's label yet, a sentence saying who it is gets added. A voice mod, and a picture or video mod's own
+sound, only go into shots where that member has lines.
+
+- **Send as** (multi-picture mods): separate pictures, contact sheet, one label at full size, or one video, as on the
+  Arm page.
+- **Tag**: Auto, or the `<Picture N>`, `<Video N>` or `<Audio N>` the mod should get. Auto numbers the cast in order,
+  after the shot's own references.
+- **Its sound**, the max size and the strength are beside them.
+
+The **Showrunner** subtab has the settings for every shot it arms (fit to output, phases 1 and 2, shrink method,
+max size). Nothing in Showrunner's folder is changed: turn the part off in **Settings** and Showrunner is as it was.
+It replaces the standalone [Showrunner Refmods Integration](https://github.com/jedsdead/Showrunner-Refmods-Integration)
+plugin: disable that one in Plugin Manager (Studio's part stays off while it's enabled). Cast cards set up with it
+keep their mods; the old "One picture" tick reads as a contact sheet.
 
 ## For other plugins
 

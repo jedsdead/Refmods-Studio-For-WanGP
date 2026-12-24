@@ -58,13 +58,17 @@ code { font-size: 12px; }
   <section class="card">
     <h2>Parts</h2>
     <p class="muted small" style="margin-top:0">Turn a part off to hide it completely. A part that's off isn't loaded at all, so
-      turning off Refmods also removes its pipeline hooks; the other part keeps working. This page stays either way.
+      turning off Refmods also removes its pipeline hooks; the other parts keep working (the Showrunner Integration
+      needs Refmods). This page stays either way.
       <b>Restart WanGP</b> after saving.</p>
     <label class="half"><input type="checkbox" id="refmods"><span><b>Refmods</b>
       <span class="muted small">The mod library, Create, Packs and Setup, and the Refmods panel on the Generator page.</span></span></label>
     <label class="half"><input type="checkbox" id="builder"><span><b>Prompt Builder</b>
       <span class="muted small">Writes H3 prompts from what the Generator page sends. Without Refmods it works the same,
       minus packs and armed mods.</span></span></label>
+    <label class="half"><input type="checkbox" id="showrunner"><span><b>Showrunner Integration</b>
+      <span class="muted small">RefMods on Showrunner's cast cards, applied to the shots that show them. Needs Refmods
+      and Showrunner; replaces the standalone Showrunner Refmods Integration plugin.</span></span></label>
     <div class="row"><button class="primary" id="save">Save</button><span id="note" class="small"></span></div>
   </section>
 
@@ -118,7 +122,7 @@ code { font-size: 12px; }
   }
   async function load() {
     const st = await api("settings");
-    $("refmods").checked = !!st.refmods; $("builder").checked = !!st.builder;
+    $("refmods").checked = !!st.refmods; $("builder").checked = !!st.builder; $("showrunner").checked = st.showrunner !== false;
     $("inlineNew").checked = st.inline_new !== false; $("inlineClassic").checked = st.inline_classic !== false;
     $("inlineNew").disabled = $("inlineClassic").disabled = !st.refmods;
     $("path").textContent = st.path || "";
@@ -126,7 +130,7 @@ code { font-size: 12px; }
     $("problems").innerHTML = (st.problems || []).map((p) => `<div>${esc(p)}</div>`).join("");
   }
   $("save").addEventListener("click", async () => {
-    const r = await api("settings", { refmods: $("refmods").checked, builder: $("builder").checked });
+    const r = await api("settings", { refmods: $("refmods").checked, builder: $("builder").checked, showrunner: $("showrunner").checked });
     $("note").textContent = r.note || ""; $("note").className = "small " + (r.ok ? "ok" : "err");
   });
   // Show or hide the Generator page panels' New (Arm page) and Classic controls, right away, on the page around us.
@@ -220,7 +224,8 @@ def create_app(host):
 
     @app.post("/api/settings")
     def save(payload: dict = Body(...)):
-        return host.save_studio_settings(bool(payload.get("refmods", True)), bool(payload.get("builder", True)))
+        return host.save_studio_settings(bool(payload.get("refmods", True)), bool(payload.get("builder", True)),
+                                         bool(payload.get("showrunner", True)))
 
     @app.post("/api/inline")
     def inline(payload: dict = Body(...)):

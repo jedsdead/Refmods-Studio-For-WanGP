@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.8.0] — 2026-12-24
+
+- **The Showrunner Integration is now part of Refmods Studio**: RefMods on Showrunner's cast cards, applied to the
+  shots that show them, with their labels written into the prompt. It's a third part with its own subtab (shown when
+  Showrunner is installed) and its own switch in Settings. It replaces the standalone Showrunner Refmods Integration
+  plugin; while that one is enabled, Studio's part stays off and Settings says so. It needs the Refmods part.
+- Cast cards get **Send as** for multi-picture mods (separate pictures, contact sheet, one label at full size, one
+  video), replacing the "One picture" tick (old cards read it as a contact sheet), and a **Tag** for each mod.
+- A multi-picture mod sent as separate pictures now takes one label per picture in the shot's numbering, so the
+  cast members after it get the right `<Picture N>`.
+
 ## [1.7.2] — 2026-12-24
 
 - Send to Video Editor deletes its copies of the pictures and audio once the editor has taken the block (the editor
