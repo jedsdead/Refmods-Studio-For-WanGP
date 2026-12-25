@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.8.1] — 2026-12-25
+
+- **Send to Video Editor sends the cast too** (editors that take it): every Prompt Builder subject, in
+  `<Subject N>` order, with its kind, description, its `subject_definitions` line (in the reference layout) and
+  which of the sent pictures, voice samples and RefMods are its own (a mod it uses, and the rest of that mod's
+  armed pack). The editor adds them to the project's Cast. Older editors get the block as before.
+
 ## [1.8.0] — 2026-12-24
 
 - **The Showrunner Integration is now part of Refmods Studio**: RefMods on Showrunner's cast cards, applied to the

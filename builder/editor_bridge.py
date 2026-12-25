@@ -71,18 +71,78 @@ def _keep(item, folder, kind):
 
 def _sources(settings, folder):
     """The Generator page's own reference pictures and audio references, as file paths that last until the editor
-    has copied them (temporary ones are copied into ``folder``)."""
+    has copied them (temporary ones are copied into ``folder``), and where each media key landed in those lists:
+    ({"gen:ref:2": 1, ...}, {"gen:audio_guide": 0, ...}), the keys the Prompt Builder's subjects use."""
     vpt = str(settings.get("video_prompt_type") or "")
     apt = str(settings.get("audio_prompt_type") or "")
-    pictures = []
+    pictures, picture_at = [], {}
     if "I" in vpt:
-        pictures = [p for p in (_keep(x, folder, "ref") for x in _items(settings.get("image_refs"))) if p]
-    audio = []
+        for n, item in enumerate(_items(settings.get("image_refs")), 1):
+            path = _keep(item, folder, "ref")
+            if path:
+                picture_at[f"gen:ref:{n}"] = len(pictures)
+                pictures.append(path)
+    audio, audio_at = [], {}
     if "S" not in apt:   # a kept soundtrack isn't a voice / audio reference
         for letter, key in (("A", "audio_guide"), ("B", "audio_guide2"), ("D", "audio_guide3")):
-            if letter in apt:
-                audio += [p for p in (_keep(x, folder, "audio") for x in _items(settings.get(key))) if p]
-    return pictures, audio[:3]
+            if letter in apt and len(audio) < 3:
+                path = next((p for p in (_keep(x, folder, "audio") for x in _items(settings.get(key))[:1]) if p), None)
+                if path:
+                    audio_at[f"gen:{key}"] = len(audio)
+                    audio.append(path)
+    return pictures, audio, picture_at, audio_at
+
+
+def _cast(service, form, rows, picture_at, audio_at):
+    """1.8.1: the Prompt Builder's subjects for the editor's Cast, in <Subject N> order: each one's description,
+    its subject_definitions line, and which of the pictures, audio and RefMod rows sent are its own (indexes into
+    those lists). A row is a subject's when its mod is one of the subject's sources, or in the same armed pack."""
+    from . import studio_core as core
+    form = core.clean_form(form)
+    if not form["subjects"]:
+        return []
+    try:
+        media, _model, mode, _detected = service.resolve(form)
+    except Exception:                                  # noqa: BLE001
+        media, mode = [], ""
+    by_key = core.media_by_key(media)
+    definitions = {}
+    if mode == "Reference":   # the only layout that writes subject_definitions
+        try:
+            lines = core.subject_definitions(core.expand_names(form, mode), media).split("\n")
+            numbers = [n for n, sub in enumerate(form["subjects"], 1) if not sub.get("def_off")]
+            definitions = dict(zip(numbers, lines))
+        except Exception:                              # noqa: BLE001
+            definitions = {}
+    row_at = {}
+    for i, row in enumerate(rows):
+        row_at.setdefault(str(row.get("mod")), []).append(i)
+
+    def mod_name(key):
+        key = str(key or "")
+        if not key.startswith("mod:"):
+            return None
+        name = key[4:]
+        return name[:-6] if name.endswith(":audio") else name
+
+    cast = []
+    for n, subject in enumerate(form["subjects"], 1):
+        name = core._s(subject.get("name"))
+        keys = [look["key"] for look in subject.get("look") or []]
+        voice = str(subject.get("voice") or "")
+        pictures = sorted({picture_at[k] for k in keys if k in picture_at})
+        voices = [audio_at[voice]] if voice in audio_at else []
+        own = {m for m in (mod_name(k) for k in keys + [voice]) if m}
+        packs = {by_key[f"mod:{m}"].pack for m in own if f"mod:{m}" in by_key and by_key[f"mod:{m}"].pack}
+        members = own | {m.key[4:] for m in media if m.source == "mod" and m.pack and m.pack in packs}
+        mod_rows = sorted({i for m in members for i in row_at.get(m, [])})
+        entry = {"name": name or f"Subject {n}", "kind": subject.get("kind") or "Character",
+                 "description": core.describe(subject), "pictures": pictures, "voice": voices, "refmods": mod_rows,
+                 "subject": {k: subject.get(k) for k in core.LIBRARY_KEYS}}
+        if n in definitions:
+            entry["definition"] = definitions[n]
+        cast.append(entry)
+    return cast
 
 
 def _armed(host):
@@ -111,7 +171,7 @@ def _prune(root, days=7):
         pass
 
 
-def send(host, prompt, seconds=None, name=None, mods_only=False) -> dict:
+def send(host, prompt, seconds=None, name=None, mods_only=False, service=None, form=None) -> dict:
     module = inbox()
     if module is None:
         return {"ok": False, "message": "The Video Editor isn't loaded."}
@@ -132,10 +192,20 @@ def send(host, prompt, seconds=None, name=None, mods_only=False) -> dict:
     with host._lock:
         settings = dict(host.settings)
     folder = str(data_dir() / "editor_sends" / f"{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:4]}")
-    pictures, audio = _sources(settings, folder)
+    pictures, audio, picture_at, audio_at = _sources(settings, folder)
+    extra = {}
+    # 1.8.1: the cast, for editors that take it (CAST_VERSION 1); older ones don't know the keyword.
+    if getattr(module, "CAST_VERSION", 0) >= 1 and service is not None and isinstance(form, dict):
+        try:
+            rows = json.loads(refmods)["rows"] if refmods else []
+            cast = _cast(service, form, rows, picture_at, audio_at)
+            if cast:
+                extra["cast"] = cast
+        except Exception as exc:                       # noqa: BLE001
+            print(f"[Refmods Studio] could not put the cast together for the Video Editor: {exc!r}")
     try:
         ok = bool(module.send_block(prompt, seconds=seconds or None, name=(name or None), refmods=refmods,
-                                    references=pictures, audio=audio))
+                                    references=pictures, audio=audio, **extra))
     except Exception as exc:                           # noqa: BLE001
         ok, error = False, exc
     else:
@@ -158,5 +228,7 @@ def send(host, prompt, seconds=None, name=None, mods_only=False) -> dict:
         bits.append(f"{len(pictures)} picture{'s' if len(pictures) != 1 else ''}")
     if audio:
         bits.append(f"{len(audio)} audio")
+    if extra.get("cast"):
+        bits.append(f"{len(extra['cast'])} cast member{'s' if len(extra['cast']) != 1 else ''}")
     return {"ok": True, "message": "Sent to the Video Editor as a block" + (f" with {', '.join(bits)}" if bits else "")
                                    + ". Generate it there."}

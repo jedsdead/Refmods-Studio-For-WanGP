@@ -78,7 +78,8 @@ def create_app(plugin, host):
             seconds = float(body.get("seconds")) if body.get("seconds") else None
         except (TypeError, ValueError):
             seconds = None
-        return editor_bridge.send(host, body.get("prompt"), seconds, body.get("name"), bool(body.get("mods_only")))
+        return editor_bridge.send(host, body.get("prompt"), seconds, body.get("name"), bool(body.get("mods_only")),
+                                  service=service, form=body.get("form"))
 
     @app.get("/api/thumb/{key:path}")
     def thumb(key: str):

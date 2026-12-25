@@ -56,7 +56,8 @@ any mods in the Refmods panel. The **Prompt Builder** subtab reads them:
 - The **live preview** shows the finished prompt, with the checks under it (including the window length).
   **Insert into prompt** and **Append window** put it in the prompt box.
 - **Send to Video Editor** (shown while the Video Editor plugin is loaded) adds the prompt to the editor's timeline
-  as a block, a planned shot, with its length, the armed mods and the Generator page's reference pictures and audio.
+  as a block, a planned shot, with its length, the armed mods, the Generator page's reference pictures and audio,
+  and the subjects as the editor's Cast (each with its own pictures, voice and mods).
   Nothing is generated until you do it there. **Mods to Video Editor** arms the armed mods on the editor's Generate
   page.
 - **Library…** lists your saved prompts with search, stars and categories, and arms the packs a prompt used.

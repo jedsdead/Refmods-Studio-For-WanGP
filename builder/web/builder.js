@@ -1033,12 +1033,12 @@
     const toEditor = async (body, note) => { try { note((await api("editor/send", body)).message); } catch (e) { note("Couldn't reach the Video Editor: " + e.message); } };
     $("btnEditor").addEventListener("click", () => {
       if (!S.preview || !S.preview.text.trim()) { status("There's no prompt to send yet."); return; }
-      toEditor({ prompt: S.preview.text, seconds: S.form.duration, name: $("promptName").value.trim() }, status);
+      toEditor({ prompt: S.preview.text, seconds: S.form.duration, name: $("promptName").value.trim(), form: S.form }, status);
     });
     $("btnEditorMods").addEventListener("click", () => toEditor({ mods_only: true }, status));
     $("wEditor").addEventListener("click", () => {
       if (!$("wOut").value.trim()) return;
-      toEditor({ prompt: $("wOut").value, seconds: S.form.duration, name: $("promptName").value.trim() }, (m) => { $("wNote").textContent = m; });
+      toEditor({ prompt: $("wOut").value, seconds: S.form.duration, name: $("promptName").value.trim(), form: S.form }, (m) => { $("wNote").textContent = m; });
     });
     const editorCheck = async () => {
       let r = {};
