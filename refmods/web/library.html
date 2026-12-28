@@ -15,6 +15,7 @@
     <button role="tab" data-view="arm">Arm</button>
     <button role="tab" data-view="create">Create</button>
     <button role="tab" data-view="packs">Packs</button>
+    <button role="tab" data-view="cast">Cast</button>
     <button role="tab" data-view="setup">Setup</button>
   </div>
   <span class="grow"></span>
@@ -162,6 +163,18 @@
   </div>
 </section>
 
+<!-- ============================================================ Cast (1.9) -->
+<section class="view" id="view-cast" hidden>
+  <div class="packs nopicker">
+    <nav class="pane plist">
+      <div class="row"><input id="cSearch" type="search" placeholder="Find a pack or mod" class="grow"></div>
+      <select id="cShow" class="small" aria-label="Show"><option value="all">Packs and mods</option><option value="packs">Packs</option><option value="mods">Mods</option></select>
+      <div id="cList"></div>
+    </nav>
+    <section class="pane peditor" id="cEditor"></section>
+  </div>
+</section>
+
 <!-- ============================================================ Arm -->
 <section class="view" id="view-arm" hidden>
   <div class="armbar">
@@ -232,6 +245,7 @@
 <script src="static/library.js?v=__V__"></script>
 <script src="static/create.js?v=__V__"></script>
 <script src="static/packs.js?v=__V__"></script>
+<script src="static/castview.js?v=__V__"></script>
 <script src="static/setup.js?v=__V__"></script>
 <script src="static/arm.js?v=__V__"></script>
 </body>

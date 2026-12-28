@@ -126,6 +126,30 @@ Refmods panel and puts it in that slot.
 
 ![The Packs page](docs/images/packs.png)
 
+## Cast
+
+The **Cast** tab (beside Packs) sets up who each pack or mod is in a prompt, so the Arm page can write the prompt's
+`subject_definitions`, the summary's task line and `retention_analysis` for you.
+
+- **A pack is one subject.** Pick what it is (Character, Location, Prop or Style), its name in the prompt and the
+  character's details, then what each of its mods provides (face, hair, skin, body type, clothing, movement) and
+  whether it's a reference sheet. A voice mod in the pack is the subject's voice. A mixed pack stays a set of mods,
+  each its own subject. This is saved with the pack (the Packs page edits the same character).
+- **A mod armed on its own is its own subject**, with a cast saved inside the mod's file.
+- **What it writes** shows the lines as they'd come out with that subject alone, updated as you edit.
+- **Armed with**: a mod's own Send as, strength, Influence, sound and Remove background. Arming it (Arm page, Library,
+  Classic controls, the Prompt Builder's Arm a mod…) starts it with these. On the Arm page, an armed card's **More**
+  has **Save as this mod's default** for the settings it has now. Packs keep their own settings.
+
+On the Arm page, **Cast** has **Insert**, **Append window** and **Copy**. The lines use the tags the mods get at that
+moment: after your own references, in arming order, Auto or picked. **Insert** replaces those three sections in the
+prompt box and keeps the rest (or fills the box when it's empty, or adds them at the top of the first window when
+no window has them); **Append window** adds them as the next sliding window. Speaker IDs `(S1)` are left out, since
+they follow who speaks first. The rest of the summary is yours to write.
+
+WanGP's Prompt Enhancer gets the same lines in its note about armed mods, and **Deepy** has a **RefMods Cast** tool
+that returns them (the last cast the Arm page worked out).
+
 ## The Refmods subtab
 
 The Refmods subtab is one app with four pages. The **MiniMax H3 model** at the top is the one every job runs on:
@@ -183,13 +207,19 @@ Studio offers a small module, `refmods_studio_api`, to plugins running in the sa
 
 ```python
 import refmods_studio_api as rs   # registered when Studio loads
-rs.version                        # 1; goes up when anything below changes shape
+rs.version                        # 2; goes up when anything below changes shape
 rs.list_mods()                    # the Library's mods: id ("h3:<name>" / "flux:<name>"), name, folder, kind, length,
                                   # has_audio, description, concept, packs...
 rs.thumb(mod_id, big=False)       # JPEG bytes of a mod's preview, or None
 rs.state_rows([{"id": "h3:chars/mara", "strength": 1.0, "on": True}])
                                   # the value for custom_settings["h3_refmod_state"] (JSON), or None
+rs.cast(state_value, settings=None)
+                                  # version 2: the cast for those mods: subject_definitions, summary,
+                                  # retention_analysis and the three as "text", or None
 ```
+
+Version 2 also gives each `list_mods()` item its `cast` and `defaults`, and `state_rows` uses a mod's saved settings
+for any option a pick leaves out.
 
 A pick can also carry the Arm page's options: `send_as` (pictures, sheet, video, group), `use_audio`, `label`,
 `audio_label`, `influence_pct` and `clean`.

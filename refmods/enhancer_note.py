@@ -77,7 +77,18 @@ def note_for(state) -> str | None:
             "use their labels exactly as listed and describe each only from its note here.")
     if yours:
         head += " The generation's own references come first and keep their labels: " + ", ".join(yours) + "."
-    return head + "\n" + "\n".join(lines)
+    note = head + "\n" + "\n".join(lines)
+    # 1.9: the armed mods' cast (the Cast tab), already written with these labels in the guide's wording.
+    try:
+        from . import cast
+        parts = cast.sections(state)
+    except Exception:                                  # noqa: BLE001
+        parts = None
+    if parts:
+        note += ("\nTheir cast, written with those labels. Use these subject_definitions and retention_analysis lines "
+                 "as they are (add any other subjects after them, numbered on), and start the summary with this one's "
+                 "task tags:\n" + cast.text(parts))
+    return note
 
 
 def install(orig_exec, orig_resolve, set_global, is_capable) -> str | None:

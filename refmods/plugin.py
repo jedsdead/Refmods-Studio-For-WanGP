@@ -396,7 +396,7 @@ def _influence_pct(value):
 def _row_boxes_update(name, kind="image", key=None):
     pending = _pending_row(key, name) if key is not None else None
     if pending is not None:
-        return tuple(_row_restore_updates(pending, kind)[2:6])
+        return tuple(_row_restore_updates(pending, kind)[2:6]) + (gr.update(), gr.update())
     """The per-row options after a row's mod changes, starting fresh for the
     newly picked mod (nothing chosen for the previous mod carries over).
 
@@ -409,9 +409,14 @@ def _row_boxes_update(name, kind="image", key=None):
     multi = (kind == "image" and bool(meta) and _is_picture_mod(meta)
              and int(meta.get("latent_t", 1) or 1) > 1)
     has_audio = bool(meta) and meta.get("kind") != "audio" and bool(meta.get("has_audio"))
-    return (gr.update(visible=multi, value="pictures"), gr.update(visible=has_audio, value=True),
+    # 1.9: the mod's own saved settings (Cast tab, or Save as this mod's default on the Arm page)
+    saved = (meta or {}).get("defaults") if isinstance((meta or {}).get("defaults"), dict) else {}
+    send_as = saved.get("send_as") if multi and saved.get("send_as") in ("pictures", "video", "sheet", "group") else "pictures"
+    return (gr.update(visible=multi, value=send_as), gr.update(visible=has_audio, value=saved.get("use_audio", True) is not False),
             gr.update(visible=bool(meta), choices=_label_choices(kind), value=AUTO_LABEL),
-            gr.update(visible=has_audio, value=AUTO_LABEL))
+            gr.update(visible=has_audio, value=AUTO_LABEL),
+            gr.update(value=saved["strength"]) if "strength" in saved else gr.update(),
+            gr.update(value=saved.get("influence_pct", INFLUENCE_DEFAULT)) if saved else gr.update())
 
 
 def _panel_restore_updates(raw, keep_controls=False, source="the loaded settings"):
@@ -798,11 +803,19 @@ def builder_mod_entries(state):
     # Refmods Studio: which armed pack each mod came from, and its role there.
     in_pack = {}
     for pack in _armed_packs(state):
+        # 1.9: the pack as it's saved now, so a change made on the Cast or Packs tab applies without arming it again.
+        saved = {} if pack.get("_live") else (storage.read_pack(pack.get("name")) or {})   # _live: the Cast tab's preview
+        kind = saved.get("kind") or pack.get("kind")
+        subject = saved.get("subject_name") if saved else pack.get("subject")
+        meta = saved.get("subject") if isinstance(saved.get("subject"), dict) else (pack.get("meta") or {})
+        saved_members = {m.get("mod"): m for m in saved.get("members") or [] if isinstance(m, dict)}
         for member in pack.get("members") or []:
-            in_pack.setdefault(member.get("mod"), {"pack": pack.get("name"), "pack_kind": pack.get("kind"),
-                                                   "pack_subject": pack.get("subject") or pack.get("name"),
+            member = dict(member, **{k: v for k, v in (saved_members.get(member.get("mod")) or {}).items()
+                                     if k in ("role", "parts", "sheet")})
+            in_pack.setdefault(member.get("mod"), {"pack": pack.get("name"), "pack_kind": kind,
+                                                   "pack_subject": subject or pack.get("name"),
                                                    "role": member.get("role") or "generic",
-                                                   "pack_meta": pack.get("meta") or {},
+                                                   "pack_meta": meta or {},
                                                    "pack_parts": member.get("parts"),
                                                    "pack_sheet": member.get("sheet")})
     out = []
@@ -818,6 +831,12 @@ def builder_mod_entries(state):
         entry = {"key": f"mod:{name}", "name": name, "label": label,
                  "description": str(meta.get("description") or ""),
                  "concept": str(meta.get("concept_type") or "generic"), **in_pack.get(name, {})}
+        cast = row.get("_cast") if isinstance(row.get("_cast"), dict) else (   # _cast: the Cast tab's preview
+            meta.get("cast") if isinstance(meta.get("cast"), dict) else None)
+        if name not in in_pack and cast:   # 1.9: a loose mod's own cast (the Cast tab)
+            entry.update(pack_meta={k: v for k, v in cast.items() if k not in ("parts", "sheet")},
+                         pack_parts=cast.get("parts") or None,
+                         pack_sheet=cast.get("sheet") if isinstance(cast.get("sheet"), bool) else None)
         if _is_picture_mod(meta):
             if send_as == "video" and latent_t > 1:
                 out.append(dict(entry, kind="video", count=1))
@@ -973,7 +992,7 @@ def _pack_influence(rows, packs):
     return out
 
 
-def _arm_mirror(state, row_vals, control_vals, shared):
+def _arm_mirror(state, row_vals, control_vals, shared, with_cast=True):
     """1.2: everything the Arm pages (Studio's, and the one in this panel) show, as JSON, kept in a hidden
     box on the page: the rows as set (switched-off ones too), the armed packs, the panel options, the
     share box, the labels and the counts."""
@@ -985,9 +1004,16 @@ def _arm_mirror(state, row_vals, control_vals, shared):
     packs = [{"name": p.get("name"), "kind": p.get("kind", "mixed"),
               "influence": p.get("influence", 100),
               "members": [m.get("mod") if isinstance(m, dict) else m for m in p.get("members") or []]} for p in _armed_packs(state)]
+    cast_text = ""
+    if with_cast:   # 1.9: the armed mods' cast, for the Arm page's Cast to prompt buttons
+        try:
+            from . import cast
+            cast_text = cast.text(cast.sections(state))
+        except Exception as exc:                      # noqa: BLE001
+            print(f"[Refmods] could not write the cast: {exc!r}")
     return json.dumps({"rows": rows, "packs": packs, "controls": _stack_payload(*control_vals),
                        "share": bool(shared), "labels": _label_entries(tuples, own), "own": own, "counts": _ref_counts(tuples),
-                       "at": time.time()})
+                       "cast": cast_text, "at": time.time()})
 
 
 def _hidden_from_api(build):
@@ -1130,6 +1156,19 @@ class MiniMaxH3RefModsPlugin(WAN2GPPlugin):
         except Exception as e:
             print(f"[Refmods] could not sort mod files into their model folders: {e!r}")
 
+    def refmods_cast(self) -> dict:
+        """The armed RefMods' cast for a MiniMax H3 prompt: subject_definitions, summary task line and
+        retention_analysis, already written with the <Subject N>, <Picture N>, <Video N> and <Audio N> labels the
+        mods get. Call before writing an H3 prompt when RefMods are armed, and use the lines as they are."""
+        from . import cast
+        parts = cast.last()
+        if not parts:
+            return {"status": "done", "armed": False,
+                    "message": "No armed RefMods have a cast (arm a character pack, or give mods a cast on the Cast tab)."}
+        return {"status": "done", "armed": True, "subjects": parts.get("subjects", 0),
+                "subject_definitions": parts.get("subject_definitions", ""), "summary": parts.get("summary", ""),
+                "retention_analysis": parts.get("retention_analysis", ""), "text": cast.text(parts)}
+
     def setup_ui(self):
         self.request_component("state")
         self.request_component("model_choice_target")
@@ -1142,6 +1181,14 @@ class MiniMaxH3RefModsPlugin(WAN2GPPlugin):
         self.request_global("get_base_model_type")
         self.request_global("set_model_settings")          # fork.34: restore on load
         self.request_global("collect_custom_settings_from_inputs")   # fork.42
+        # 1.9: Deepy can ask for the armed mods' cast.
+        try:
+            self.register_deepy_prime_tool(self.refmods_cast, name="refmods_cast", display_name="RefMods Cast",
+                                           pause_runtime=False)
+            self.register_deepy_zero_tool(self.refmods_cast, name="refmods_cast", display_name="RefMods Cast",
+                                          pause_runtime=False)
+        except Exception as exc:                      # noqa: BLE001
+            print(f"[Refmods] could not offer Deepy the RefMods Cast tool: {exc!r}")
         self.request_global("exec_prompt_enhancer_engine")         # 1.8.3: the enhancer hears about armed mods
         self.request_global("resolve_prompt_enhancer_settings")
         self.request_component("refresh_form_trigger")     # fork.34
@@ -1343,7 +1390,7 @@ class MiniMaxH3RefModsPlugin(WAN2GPPlugin):
                 boxes.append(gr.update(visible=shared and index in armed,
                                        label=f"Keyword for {name}" if index in armed else ""))
             mirror = _arm_mirror(state, row_vals, vals[n_rows * ROW_WIDTH:n_rows * ROW_WIDTH + STACK_CONTROLS],
-                                 shared)
+                                 shared, with_cast=False)
             if not isinstance(state, dict):
                 return [state, "⚠️ Could not access session state -- try reloading the page."] + boxes + [mirror]
             if rows:
@@ -1766,7 +1813,7 @@ class MiniMaxH3RefModsPlugin(WAN2GPPlugin):
                                   clean_box))
                 kind_ui.append(row_ui)
                 mdd.change(fn=lambda name, _kind=kind, _key=(kind, i): _row_boxes_update(name, _kind, _key),
-                           inputs=[mdd], outputs=[as_video, use_audio, label_dd, audio_label_dd],
+                           inputs=[mdd], outputs=[as_video, use_audio, label_dd, audio_label_dd, strength, influence],
                            queue=False)
                 if kind == "image":
                     # One video reference: the label becomes a <Video N>.

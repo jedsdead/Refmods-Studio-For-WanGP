@@ -584,7 +584,7 @@
     box.dispatchEvent(new W.Event("change", { bubbles: true }));
   }
   const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
-  async function armMod(name) {
+  async function armMod(name, defaults) {
     const state = parentBox("rs-arm-state"), bridge = parentBox("rs-arm-bridge");
     if (!state || !bridge) return "Couldn't reach the Refmods panel: open WanGP's Generator page with a MiniMax H3 model once.";
     if (!state.value) { writeBox(bridge, JSON.stringify({ op: "refresh", at: Date.now() })); await sleep(1200); }
@@ -592,7 +592,14 @@
     try { rows = (JSON.parse(state.value || "{}").rows || []).map((r) => Object.assign({}, r)); } catch (_) { rows = null; }
     if (!state.value || !rows) return "The Refmods panel hasn't answered yet. Try again in a moment.";
     if (!rows.some((r) => r.mod === name)) {
-      rows.push({ mod: name, strength: 1, as_video: false, use_audio: true });
+      const row = { mod: name, strength: 1, as_video: false, use_audio: true };
+      const d = defaults || {};   // 1.9: the mod's own saved settings
+      if (d.strength != null) row.strength = d.strength;
+      if (d.send_as === "video") row.as_video = true; else if (d.send_as === "sheet" || d.send_as === "group") row.send_as = d.send_as;
+      if (d.influence_pct != null && d.influence_pct < 100) row.influence_pct = d.influence_pct;
+      if (d.use_audio === false) row.use_audio = false;
+      if (d.clean) row.clean = true;
+      rows.push(row);
       writeBox(bridge, JSON.stringify({ op: "set", rows, at: Date.now() }));
     }
     return "";
@@ -624,7 +631,7 @@
       const b = e.target.closest("[data-mod]"); if (!b) return;
       const name = b.dataset.mod, it = items.find((x) => x.name === name);
       dlg.close();
-      const problem = await armMod(name);
+      const problem = await armMod(name, it && it.defaults);
       if (problem) { status(problem); return; }
       const key = target.voice && it && it.kind !== "audio" ? `mod:${name}:audio` : `mod:${name}`;
       status(`Arming ${name} in the Refmods panel…`);

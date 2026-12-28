@@ -209,6 +209,19 @@ def create_app(plugin, model_lists):
         return act(lib.add_to_pack, payload.get("name"), payload.get("ids") or [], bool(payload.get("new")),
                    payload.get("kind") or "mixed")
 
+    # -- Cast (1.9) and a mod's saved settings -------------------------------------------
+    @app.post("/api/cast/save")
+    def save_cast(payload: dict = Body(...)):
+        return act(lib.save_cast, payload.get("id"), payload.get("cast"))
+
+    @app.post("/api/cast/preview")
+    def cast_preview(payload: dict = Body(...)):
+        return act(lib.cast_preview, payload)
+
+    @app.post("/api/mod_defaults")
+    def mod_defaults(payload: dict = Body(...)):
+        return act(lib.save_defaults, payload.get("id"), payload.get("defaults"))
+
     # -- Setup ---------------------------------------------------------------------------
     @app.get("/api/setup")
     def setup(model: str = ""):

@@ -307,3 +307,15 @@ body.compact .armpick { position: fixed; inset: 4px; width: auto; max-height: no
 .acard .tag { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
 .acard .tag select { font: 500 12px ui-monospace, monospace; padding: 1px 4px; max-width: 190px; }
 .acard .asnd span { color: var(--muted); }
+
+/* 1.9: the Cast page */
+.cmembers { display: flex; flex-direction: column; gap: 6px; }
+.cmember { display: grid; grid-template-columns: 54px minmax(120px, 1fr) 150px minmax(0, 2fr); gap: 8px; align-items: center;
+           background: var(--bg); border: 1px solid var(--line2); border-radius: 6px; padding: 4px 6px; }
+.cmember img, .cmember .ph { width: 54px; height: 40px; object-fit: cover; border-radius: 4px; display: flex; align-items: center;
+           justify-content: center; background: var(--panel2); }
+.cmember .nm { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmember .sub { font-size: 11px; color: var(--muted); }
+.cparts { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; }
+.cpreview { white-space: pre-wrap; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; background: var(--bg);
+            border: 1px solid var(--line2); border-radius: 6px; padding: 8px 10px; margin: 0; max-height: 320px; overflow: auto; }

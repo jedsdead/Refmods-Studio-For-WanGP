@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.9.0] — 2026-12-28
+
+- **Cast tab** (beside Packs): who each pack or mod is in a prompt. A pack is one subject (Character, Location, Prop
+  or Style, its name, the character's details, and what each of its mods provides or whether it's a reference sheet),
+  saved with the pack. A mod armed on its own is its own subject, its cast saved in the mod's file. A live preview
+  shows the lines it writes.
+- **Arm page: Cast to prompt.** Insert, Append window and Copy write `subject_definitions`, the summary's task line
+  (with who each subject is and what they come from) and `retention_analysis`, from the armed mods' cast, with the tags
+  they get at that moment (after your own references, in arming order, Auto or picked). Insert replaces those three
+  sections and keeps the rest of the prompt. No speaker IDs.
+- **A mod's own settings**: Send as, strength, Influence, its sound and Remove background, saved per mod (the Cast
+  tab, or Save as this mod's default under an armed card's More). Arming the mod starts it with them, from the Arm
+  page, the Library, Classic controls and the Prompt Builder's Arm a mod…; packs keep their own.
+- The Prompt Enhancer's note about armed mods carries the cast lines, and **Deepy** gets a **RefMods Cast** tool.
+- The Prompt Builder uses a loose mod's cast when it drafts subjects from what's sent, and reads armed packs as
+  they're saved now, so a change on the Cast or Packs tab applies without arming the pack again.
+- `refmods_studio_api` version 2: `cast()`, each mod's `cast` and `defaults` in `list_mods()`, and saved settings
+  used by `state_rows()`.
+
 ## [1.8.3] — 2026-12-28
 
 - **WanGP's Prompt Enhancer knows about armed mods** (MiniMax H3). Its instructions get a short note listing each

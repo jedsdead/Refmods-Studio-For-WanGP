@@ -1409,7 +1409,14 @@ def subjects_from_media(media: list, existing: list) -> list:
         subject = new_subject(ROLE_KINDS.get(role, "Character"))
         subject["name"] = _short(m.name)
         parts = ROLE_PARTS.get(role, list(DEFAULT_PARTS))
-        subject["look"] = [{"key": m.key, "parts": list(parts), "sheet": role == "reference sheet" or m.sheet}]
+        sheet = role == "reference sheet" or m.sheet
+        if not m.pack and m.pack_meta:   # 1.9: a loose mod's own cast (Refmods' Cast tab)
+            apply_pack_meta(subject, m.pack_meta)
+            if m.pack_parts:
+                parts = m.pack_parts
+            if m.pack_sheet is not None:
+                sheet = m.pack_sheet
+        subject["look"] = [{"key": m.key, "parts": list(parts), "sheet": bool(sheet)}]
         voice = next((a for a in fresh if a.kind == "audio" and a.key == f"{m.key}:audio"), None)
         if voice and subject["kind"] == "Character":
             subject["voice"] = voice.key

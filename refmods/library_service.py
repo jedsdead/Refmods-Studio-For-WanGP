@@ -135,6 +135,9 @@ def _h3_item(name, packs):
         "has_audio": has_audio, "frames": frames, "packs": packs.get(name, []),
         "custom_preview": os.path.isfile(preview_file("h3", name)), "usable": True,
         "thumb": bool(frames) or os.path.isfile(preview_file("h3", name)),
+        # 1.9: what the Cast tab saved for it, and the settings it's armed with
+        "cast": meta.get("cast") if isinstance(meta.get("cast"), dict) else None,
+        "defaults": meta.get("defaults") if isinstance(meta.get("defaults"), dict) else None,
     }
 
 
@@ -529,6 +532,99 @@ PACK_FIELDS = ("mod", "role", "strength", "on", "as_video", "send_as", "use_audi
                "parts", "sheet", "influence_pct", "clean")
 CHARACTER_FIELDS = ("kind", "name", "gender", "age", "ethnicity", "height", "build", "hairstyle", "haircolor",
                     "eyecolor", "clothing", "details", "accent")
+
+
+# -- 1.9: a mod's cast and its own settings, kept in the mod's file -------------------------------------------
+
+CAST_KINDS = ("Character", "Location", "Prop", "Style")
+CAST_PARTS = ("face", "hair", "skin", "body type", "clothing", "movement")
+DEFAULT_FIELDS = ("send_as", "strength", "influence_pct", "use_audio", "clean")
+
+
+def clean_cast(cast):
+    """A cast as it's saved: the kind, the character's details, what the mod provides, a reference sheet or not."""
+    cast = dict(cast or {})
+    out = {k: str(cast.get(k) or "").strip() for k in CHARACTER_FIELDS if k != "kind" and str(cast.get(k) or "").strip()}
+    out["kind"] = cast.get("kind") if cast.get("kind") in CAST_KINDS else "Character"
+    parts = [p for p in cast.get("parts") or [] if p in CAST_PARTS]
+    if parts:
+        out["parts"] = parts
+    out["sheet"] = bool(cast.get("sheet"))
+    return out
+
+
+def save_cast(mod_id, cast):
+    model, name = split_id(mod_id)
+    if model != "h3":
+        raise ValueError("a cast goes on MiniMax H3 mods")
+    if not os.path.isfile(mod_file(model, name)):
+        raise FileNotFoundError(name)
+    value = clean_cast(cast) if cast else None
+    _rewrite_h3(name, {"cast": value})
+    return {"ok": True, "id": mod_id, "cast": value,
+            "message": f"Saved the cast for {name}." if value else f"Cleared the cast for {name}."}
+
+
+def clean_defaults(values):
+    """The settings a mod is armed with: Send as, strength, Influence, its sound, Remove background."""
+    values = dict(values or {})
+    out = {}
+    if values.get("send_as") in ("pictures", "sheet", "video", "group"):
+        out["send_as"] = values["send_as"]
+    try:
+        out["strength"] = round(max(0.0, min(2.0, float(values["strength"]))), 2)
+    except (KeyError, TypeError, ValueError):
+        pass
+    try:
+        influence = round(max(0.0, min(100.0, float(values["influence_pct"]))))
+        if influence < 100:
+            out["influence_pct"] = influence
+    except (KeyError, TypeError, ValueError):
+        pass
+    if "use_audio" in values:
+        out["use_audio"] = values.get("use_audio") is not False
+    if values.get("clean"):
+        out["clean"] = True
+    return out
+
+
+def save_defaults(mod_id, values):
+    model, name = split_id(mod_id)
+    if model != "h3":
+        raise ValueError("saved settings are for MiniMax H3 mods")
+    if not os.path.isfile(mod_file(model, name)):
+        raise FileNotFoundError(name)
+    value = clean_defaults(values) if values else None
+    _rewrite_h3(name, {"defaults": value or None})
+    return {"ok": True, "id": mod_id, "defaults": value or None,
+            "message": (f"{name} now arms with these settings." if value else f"{name} arms with the usual settings again.")}
+
+
+def cast_preview(payload):
+    """The lines a subject writes, numbered as if it were the only thing armed: for a pack (as edited, saved or not)
+    or for one mod with a cast (as edited)."""
+    from . import cast as cast_mod
+    payload = dict(payload or {})
+    if isinstance(payload.get("pack"), dict):
+        pack = payload["pack"]
+        members = [m for m in pack.get("members") or [] if isinstance(m, dict) and m.get("mod") and m.get("on", True) is not False]
+        rows = [dict(_clean_member(m), strength=float(m.get("strength", 1.0) or 1.0)) for m in members]
+        armed = [{"name": pack.get("name") or "pack", "kind": pack.get("kind") or "mixed", "influence": 100, "_live": True,
+                  "subject": pack.get("subject_name") or "", "meta": pack.get("subject") if isinstance(pack.get("subject"), dict) else {},
+                  "members": [{"mod": m["mod"], "role": m.get("role") or "generic", "parts": m.get("parts"),
+                               "sheet": m.get("sheet")} for m in members]}]
+        parts = cast_mod.sections_for({"rows": rows}, armed)
+    else:
+        model, name = split_id(payload.get("id") or "")
+        if model != "h3":
+            return {"ok": False, "message": "Pick a MiniMax H3 mod."}
+        row = {"mod": name, "strength": 1.0, "_cast": clean_cast(payload.get("cast") or {})}
+        row.update(clean_defaults(payload.get("defaults") or {}))
+        row["as_video"] = row.get("send_as") == "video"
+        parts = cast_mod.sections_for({"rows": [row]}, [])
+    if not parts:
+        return {"ok": True, "text": "", "message": "Nothing here becomes a subject yet."}
+    return {"ok": True, "text": cast_mod.text(parts)}
 
 
 def packs():

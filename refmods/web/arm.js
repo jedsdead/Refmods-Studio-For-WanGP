@@ -220,7 +220,7 @@
                               : `<span class="small muted">off: kept here, not sent</span>`}<span class="grow"></span><button class="small" data-k="more">${open ? "Less ▴" : "More ▾"}</button></div>
       ${open ? `<div class="amore">
         ${multi ? `<label class="fld">Send as<select data-k="send_as">${SEND_AS.map(([v, l]) => `<option value="${v}"${v === sendAs ? " selected" : ""}>${l}</option>`).join("")}</select></label>` : ""}
-        <div style="grid-column:1/3"><button class="small" data-k="remove">Remove from armed</button></div></div>` : ""}
+        <div style="grid-column:1/3" class="row"><button class="small" data-k="savedef" title="Arm this mod with these settings from now on: Send as, strength, Influence, its sound and Remove background">Save as this mod's default</button>${it && it.defaults ? `<button class="small" data-k="cleardef" title="Arm it with the usual settings again">Forget its default</button>` : ""}<span class="grow"></span><button class="small" data-k="remove">Remove from armed</button></div></div>` : ""}
     </div>`;
   }
   function groupHtml(title, sub, indexes, pack) {
@@ -265,6 +265,9 @@
           const span = spanOf(l);
           return `<div class="aref" draggable="true" data-mod="${esc(base)}" data-st="${SOUND.test(l.mod) ? 1 : ""}" data-word="${l.word}" title="Drag to change the order">${thumb(it) ? `<img src="${thumb(it)}" alt="">` : `<span class="ph"></span>`}<div><span class="lchip${l.word === "Audio" ? " au" : ""}">${esc(span)}</span> ${esc(l.mod.split("/").pop())}</div></div>`; }).join("")
           : `<span class="small muted">Nothing armed.</span>`}</div>
+      <div class="sidebox"><div class="row"><span class="cap">Cast</span><span class="grow"></span><button class="small" data-act="castview" title="Set up who each mod or pack is">Cast tab</button></div>
+        <span class="small muted">${m.cast ? "Writes subject_definitions, the summary's task line and retention_analysis for the armed mods, from their cast. A pack is one subject." : "Nothing armed has a subject yet: arm a character pack, or give mods a cast on the Cast tab."}</span>
+        <div class="row"><button class="small primary" data-act="castins"${m.cast ? "" : " disabled"} title="Replace those three sections in the prompt box (or fill it when it's empty), keeping the rest">Insert</button><button class="small" data-act="castwin"${m.cast ? "" : " disabled"} title="Add them as the next sliding window">Append window</button><button class="small" data-act="castcopy"${m.cast ? "" : " disabled"}>Copy</button></div></div>
       <div class="sidebox"><span class="cap">Limits</span>
         ${meter("Pictures", c.images || 0, 9, `${c.images || 0} / 9`)}
         ${meter("Video", c.video_seconds || 0, 15, `${(c.video_seconds || 0).toFixed(1)} / 15 s`)}
@@ -274,6 +277,53 @@
         ${S.options ? OPTIONS.map(([k, label, ch]) => `<label class="fld">${esc(label)}<select data-opt="${k}">${ch.map(([v, l]) => `<option value="${v}"${String(ctl[k]) === String(v) ? " selected" : ""}>${l}</option>`).join("")}</select></label>`).join("") + `<div class="row"><button class="small primary" data-act="optsave">Apply</button><button class="small" data-act="opts">Cancel</button></div>`
           : `<span class="small muted">${esc(optText)}</span><button class="small" data-act="opts" style="align-self:flex-start">Change…</button>`}
         <label class="inline small"><input type="checkbox" data-act="share"${m.share ? " checked" : ""}> Also use for Showrunner, Deepy and API tasks</label></div>`;
+  }
+
+  // 1.9: the Generator page's prompt box (as the Prompt Builder finds it), and writing the cast into it.
+  function promptBox() {
+    try {
+      const doc = window.parent.document;
+      for (const id of ["wangp-prompt-advanced", "wangp-prompt-wizard"]) {
+        const el = doc.querySelector(`#${id} textarea`);
+        if (el && el.offsetParent !== null) return el;
+      }
+      return doc.querySelector("#wangp-prompt-advanced textarea") || doc.querySelector("#wangp-prompt-wizard textarea");
+    } catch (_) { return null; }
+  }
+  function setPrompt(el, text) {
+    el.value = text;
+    el.dispatchEvent(new ((el.ownerDocument.defaultView || window).Event)("input", { bubbles: true }));
+  }
+  const CAST_SECTIONS = ["subject_definitions", "summary", "retention_analysis"];
+  // Insert: in every window that has any of the three sections, they're replaced by the cast's (the rest of the
+  // window is kept); when none has them, they go at the top of the first window, after its [/...] command line.
+  function placeCast(current, block) {
+    if (!current.trim()) return block;
+    const windows = current.split(/\n[ \t]*\n/);
+    let placed = false;
+    const out = windows.map((w) => {
+      let at = -1;
+      for (const name of CAST_SECTIONS) {
+        const re = new RegExp(`<${name}>[\\s\\S]*?</${name}>\\n?`);
+        const found = w.match(re);
+        if (!found) continue;
+        const i = w.indexOf(found[0]);
+        if (at < 0 || i < at) at = i;
+        w = w.replace(re, "\u0000");
+      }
+      if (at < 0) return w;
+      placed = true;
+      const first = w.indexOf("\u0000");
+      w = w.slice(0, first) + block + "\n" + w.slice(first + 1);
+      return w.replace(/\u0000/g, "").replace(/\n{2,}/g, "\n").replace(/\n$/, "");
+    });
+    if (!placed) {
+      const lines = out[0].split("\n");
+      let head = 0;
+      while (head < lines.length && /^\s*\[\//.test(lines[head])) head++;
+      out[0] = lines.slice(0, head).concat([block], lines.slice(head)).join("\n");
+    }
+    return out.join("\n\n");
   }
 
   // 1.6.8: the Generator form's own references, which take the first numbers.
@@ -350,12 +400,29 @@
     const add = names.filter((n) => S.byName[n] && !S.rows.some((r) => r.mod === n));
     if (!add.length) { toast(names.some((n) => S.byName[n]) ? "Already armed." : "That mod can't be armed here."); return 0; }
     if (flux() && S.rows.length + add.length > 8) { toast("The Flux panel takes up to 8 mods.", true); return 0; }
-    edit(() => add.forEach((n) => S.rows.push(flux() ? { mod: n, strength: 1 } : { mod: n, strength: 1, as_video: false, use_audio: true })), true);
+    edit(() => add.forEach((n) => S.rows.push(flux() ? { mod: n, strength: 1 } : withDefaults(n, { mod: n, strength: 1, as_video: false, use_audio: true }))), true);
     toast(`Armed ${add.length} mod${add.length === 1 ? "" : "s"}.`);
     return add.length;
   }
   // 1.6.4: mods deleted in the Library come out of the armed rows too (a row left behind pointed at whatever mod
   // later took the same name). `names` are mod names or folders (everything under a folder goes).
+  // 1.9: a mod's own saved settings (Save as this mod's default) when it's armed.
+  function withDefaults(name, row) {
+    const d = (S.byName[name] || {}).defaults;
+    if (!d) return row;
+    if (d.strength != null) row.strength = d.strength;
+    if (d.send_as === "video") row.as_video = true;
+    else if (d.send_as === "sheet" || d.send_as === "group") row.send_as = d.send_as;
+    if (d.influence_pct != null && d.influence_pct < 100) row.influence_pct = d.influence_pct;
+    if (d.use_audio === false) row.use_audio = false;
+    if (d.clean) row.clean = true;
+    return row;
+  }
+  function currentSettings(r) {
+    return { send_as: r.send_as === "sheet" || r.send_as === "group" ? r.send_as : r.as_video ? "video" : "pictures",
+             strength: r.strength, influence_pct: r.influence_pct == null ? 100 : r.influence_pct,
+             use_audio: r.use_audio !== false, clean: !!r.clean };
+  }
   function drop(names, model) {
     model = MODELS[model] ? model : "h3";
     const st = box(MODELS[model].state);
@@ -531,6 +598,13 @@
       const i = rowOf(b); if (i < 0) return;
       if (b.dataset.k === "more") { S.open[S.rows[i].mod] = !S.open[S.rows[i].mod]; render(); }
       if (b.dataset.k === "remove") edit(() => S.rows.splice(i, 1), true);
+      if (b.dataset.k === "savedef" || b.dataset.k === "cleardef") {
+        const r = S.rows[i], it = S.byName[r.mod];
+        if (!it) return toast("That mod isn't in your mods folder.", true);
+        b.disabled = true;
+        RS.act(api("mod_defaults", { id: it.id, defaults: b.dataset.k === "savedef" ? currentSettings(r) : null }),
+               async () => { await loadItems(); render(); });
+      }
     });
     $("aSide").addEventListener("click", async (e) => {
       const b = e.target.closest("button"); if (!b) return;
@@ -540,6 +614,17 @@
         try { await navigator.clipboard.writeText(text); toast("Copied the reference order."); } catch (_) { toast("Couldn't reach the clipboard.", true); }
       }
       if (act === "opts") { S.options = !S.options; renderSide(); fitFrame(); }
+      if (act === "castview") RS.show("cast");
+      if (act === "castcopy" && S.mirror && S.mirror.cast) {
+        try { await navigator.clipboard.writeText(S.mirror.cast); toast("Copied the cast sections."); } catch (_) { toast("Couldn't reach the clipboard.", true); }
+      }
+      if ((act === "castins" || act === "castwin") && S.mirror && S.mirror.cast) {
+        const boxEl = promptBox();
+        if (!boxEl) return toast("Couldn't reach the Generator page's prompt box.", true);
+        const now = boxEl.value || "", block = S.mirror.cast;
+        setPrompt(boxEl, act === "castins" ? placeCast(now, block) : (now.trim() ? now.replace(/\s+$/, "") + "\n\n" + block : block));
+        toast(act === "castins" ? "Cast written into the prompt." : "Cast added as the next window.");
+      }
       if (act === "optsave") {
         const ctl = Object.assign({}, (S.mirror && S.mirror.controls) || {});
         $("aSide").querySelectorAll("[data-opt]").forEach((sel) => { ctl[sel.dataset.opt] = sel.value === "true" ? true : sel.value === "false" ? false : sel.value; });

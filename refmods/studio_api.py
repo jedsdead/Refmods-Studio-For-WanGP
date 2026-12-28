@@ -9,17 +9,20 @@ so it can't be imported by path):
                                   #   packs, usable, ...}]  ids are "h3:<name>" or "flux:<name>"
     rs.thumb(mod_id, big=False)   # JPEG bytes of the mod's preview, or None
     rs.state_rows(picks)          # the value for custom_settings["h3_refmod_state"] (a JSON string), or None
+    rs.cast(state_value)          # version 2: the armed mods' cast as {"subject_definitions", "summary",
+                                  #   "retention_analysis", "subjects", "text"}, or None
 
 picks is a list of {"id": mod_id, "strength": float, "on": bool, ...} with any of the per-mod options the Arm page
 has (see PICK_OPTIONS). Only H3 mods go into h3_refmod_state; Flux ids are skipped. Unknown keys are ignored, so
-callers never need to know the row layout.
+callers never need to know the row layout. A pick that leaves an option out gets the mod's own saved setting
+(version 2), then the usual one. list_mods() items carry "cast" and "defaults" (version 2).
 """
 
 from __future__ import annotations
 
 import json
 
-version = 1
+version = 2   # 2 (1.9): cast(), and each mod's saved settings (defaults) used by state_rows
 
 # Per-mod options a pick may carry, as the Arm page names them.
 #   send_as        "pictures" | "sheet" | "video" | "group"   (pictures mods with several pictures)
@@ -70,6 +73,7 @@ def _row(pick):
             model, name = "h3", model                  # a bare name
     if model != "h3" or not name or pick.get("on") is False:
         return None
+    pick = dict(_saved_defaults(name), **{k: v for k, v in pick.items() if v is not None})
     try:
         strength = max(0.0, min(2.0, float(pick.get("strength", 1.0))))
     except (TypeError, ValueError):
@@ -96,6 +100,58 @@ def _row(pick):
     if pick.get("clean"):
         row["clean"] = True
     return row
+
+
+def _saved_defaults(name):
+    """The settings saved with a mod (the Cast tab, or Save as this mod's default), as pick options."""
+    try:
+        from . import storage
+        meta = storage.read_refmod_meta(storage.mod_path(name)) or {}
+    except Exception:                                  # noqa: BLE001
+        return {}
+    saved = meta.get("defaults") if isinstance(meta.get("defaults"), dict) else {}
+    return {k: v for k, v in saved.items() if k in PICK_OPTIONS or k == "strength"}
+
+
+def cast(state_value, settings=None):
+    """The cast for an h3_refmod_state value (or its rows): subject_definitions, summary and retention_analysis written
+    with the labels the mods get, numbered after the form's own references when ``settings`` (the generation's
+    settings: image_refs, video_prompt_type...) are given. A pack is one subject; it uses the pack's cast, saved on
+    Refmods' Cast and Packs tabs. None when nothing becomes a subject."""
+    from . import cast as cast_mod
+    value = state_value
+    if isinstance(value, list):
+        value = {"rows": value}
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return None
+    if not isinstance(value, dict):
+        return None
+    parts = cast_mod.sections_for(value, packs=_packs_of(value.get("rows") or []), settings=settings or {})
+    if not parts:
+        return None
+    return dict(parts, text=cast_mod.text(parts))
+
+
+def _packs_of(rows):
+    """The saved packs every one of whose (switched-on) mods is in these rows, as the panel records armed packs."""
+    try:
+        from . import storage
+        names = {str(r.get("mod")) for r in rows if isinstance(r, dict)}
+        out = []
+        for pack_name in storage.list_packs():
+            pack = storage.read_pack(pack_name) or {}
+            members = [m for m in pack.get("members") or [] if m.get("mod") and m.get("on", True) is not False]
+            if members and pack.get("kind") != "mixed" and all(m["mod"] in names for m in members):
+                out.append({"name": pack_name, "kind": pack.get("kind", "mixed"), "influence": 100,
+                            "subject": pack.get("subject_name") or "", "meta": pack.get("subject") or {},
+                            "members": [{"mod": m["mod"], "role": m.get("role") or "generic", "parts": m.get("parts"),
+                                         "sheet": m.get("sheet")} for m in members]})
+        return out
+    except Exception:                                  # noqa: BLE001
+        return []
 
 
 def _panel_defaults():
