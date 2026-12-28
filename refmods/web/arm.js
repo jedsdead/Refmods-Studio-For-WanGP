@@ -294,7 +294,24 @@
     el.value = text;
     el.dispatchEvent(new ((el.ownerDocument.defaultView || window).Event)("input", { bubbles: true }));
   }
-  const CAST_SECTIONS = ["subject_definitions", "summary", "retention_analysis"];
+  // The six sections, as the official Ref2VA guide writes them: a plain heading with its colon on its own line (or
+  // with its text after it), no closing line. Older prompts wrapped them in <name> ... </name> tags; those are read too.
+  const HEADS = ["subject_definitions", "summary", "retention_analysis", "detailed_description", "overall_soundscape", "non_diegetic_music"];
+  const CAST_SECTIONS = HEADS.slice(0, 3);
+  const HEAD_RE = new RegExp(`^\\s*(${HEADS.join("|")})\\s*:`), OPEN_RE = new RegExp(`^\\s*<(${HEADS.join("|")})>\\s*$`),
+        CLOSE_RE = new RegExp(`^\\s*</(${HEADS.join("|")})>\\s*$`);
+  function sectionsOf(win) {
+    const segs = [];
+    let cur = { name: null, lines: [] };
+    for (const line of win.split("\n")) {
+      const m = line.match(HEAD_RE) || line.match(OPEN_RE), end = line.match(CLOSE_RE);
+      if (m) { segs.push(cur); cur = { name: m[1], lines: [line] }; }
+      else if (end) { cur.lines.push(line); segs.push(cur); cur = { name: null, lines: [] }; }
+      else cur.lines.push(line);
+    }
+    segs.push(cur);
+    return segs.filter((s) => s.lines.length);
+  }
   // Insert: in every window that has any of the three sections, they're replaced by the cast's (the rest of the
   // window is kept); when none has them, they go at the top of the first window, after its [/...] command line.
   function placeCast(current, block) {
@@ -302,20 +319,16 @@
     const windows = current.split(/\n[ \t]*\n/);
     let placed = false;
     const out = windows.map((w) => {
-      let at = -1;
-      for (const name of CAST_SECTIONS) {
-        const re = new RegExp(`<${name}>[\\s\\S]*?</${name}>\\n?`);
-        const found = w.match(re);
-        if (!found) continue;
-        const i = w.indexOf(found[0]);
-        if (at < 0 || i < at) at = i;
-        w = w.replace(re, "\u0000");
-      }
-      if (at < 0) return w;
+      const segs = sectionsOf(w);
+      if (!segs.some((s) => CAST_SECTIONS.includes(s.name))) return w;
       placed = true;
-      const first = w.indexOf("\u0000");
-      w = w.slice(0, first) + block + "\n" + w.slice(first + 1);
-      return w.replace(/\u0000/g, "").replace(/\n{2,}/g, "\n").replace(/\n$/, "");
+      const lines = [];
+      let done = false;
+      for (const s of segs) {
+        if (CAST_SECTIONS.includes(s.name)) { if (!done) { lines.push(block); done = true; } continue; }
+        lines.push(...s.lines);
+      }
+      return lines.join("\n");
     });
     if (!placed) {
       const lines = out[0].split("\n");

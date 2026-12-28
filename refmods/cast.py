@@ -123,10 +123,11 @@ def sections(state) -> dict | None:
 
 
 def text(parts: dict | None) -> str:
-    """The sections in the guide's tagged form, no blank lines."""
+    """The sections in the official Ref2VA form: each under its plain heading (no tags, no closing line), no blank
+    lines."""
     if not parts:
         return ""
-    return "\n".join(f"<{name}>\n{(parts.get(name) or 'N/A').strip()}\n</{name}>" for name in SECTIONS)
+    return "\n".join(f"{name}:\n{(parts.get(name) or 'N/A').strip()}" for name in SECTIONS)
 
 
 def last() -> dict | None:

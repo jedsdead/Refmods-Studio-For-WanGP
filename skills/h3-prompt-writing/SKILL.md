@@ -343,8 +343,12 @@ base-en's `integrated_multimodal_description` structure.
 
 ### Formatting and timing
 
-- Section tags exactly as in the example: `<subject_definitions>` ...
-  `</subject_definitions>` and so on, in ref-en's section order.
+- **Section headings as in the official guide** (ref-en): each section starts
+  with its plain heading and colon on its own line (`subject_definitions:`,
+  `summary:`, `retention_analysis:`, `detailed_description:`,
+  `overall_soundscape:`, `non_diegetic_music:`), in ref-en's section order, with
+  its text on the lines below. No `<...>` tags around a heading and no closing
+  line: the next heading ends a section.
 - **No empty lines anywhere in the prompt.** Every section and every line sits
   directly under the one before it. Wan2GP needs it.
 - **Use the user's timings and lines as given.** Fix only punctuation in the
@@ -379,20 +383,17 @@ A two-character dialogue with two pictures and two voices. This is the format
 to follow:
 
 ```text
-<subject_definitions>
+subject_definitions:
 <Subject 1>: <Picture 1> is the source picture providing the visual identity, facial features and body type of <Subject 1>. <Audio 1> is the audio source providing the specific timbre, pitch and vocal character of <Subject 1> (S1).
 <Subject 2>: <Picture 2> is the source picture providing the visual identity, facial features and body type of <Subject 2>. <Audio 2> is the audio source providing the specific timbre, pitch and vocal character of <Subject 2> (S2).
-</subject_definitions>
-<summary>
+summary:
 [reference generation + audio reference] A locked-off medium-wide shot of <Subject 1> in a Black Widow costume and <Subject 2> in a Scarlet Witch costume standing side by side against a plain, softly lit wall. They trade a short comic exchange about the multiverse and Doomsday. The joke lands on a deliberate slip of the tongue, they both turn to look at the camera, and the scene cuts to black.
-</summary>
-<retention_analysis>
+retention_analysis:
 <Picture 1>: partially_preserved. The face, facial features, hair, skin tone and body type of <Subject 1> are kept. The original clothing is replaced with a black Black Widow tactical bodysuit.
 <Picture 2>: partially_preserved. The face, facial features, hair, skin tone and body type of <Subject 2> are kept. The original clothing is replaced with a red Scarlet Witch costume with a long coat and headpiece.
 <Audio 1>: reference. The voice timbre, pitch and vocal character are used only for the lines spoken by <Subject 1> (S1).
 <Audio 2>: reference. The voice timbre, pitch and vocal character are used only for the lines spoken by <Subject 2> (S2).
-</retention_analysis>
-<detailed_description>
+detailed_description:
 [Shot 1] A locked-off medium-wide shot frames <Subject 1> wearing a Black Widow costume on the left and <Subject 2> wearing a Scarlet Witch costume on the right, standing side by side in front of a plain, softly lit wall. The camera does not move. Both stand relaxed, arms loose at their sides, facing slightly toward the camera. Only one of them speaks at a time; while one speaks, the other keeps her lips closed.
 At 00:00.800, <Subject 1> (S1), in the voice following <Audio 1>, turns slightly toward <Subject 2> and asks with mock puzzlement, eyebrows raised and one hand lifting in an open gesture: <d>[English] I know my character is dead, but it's the multiverse. Surely some version of me could be in Doomsday?</d> <Subject 2> stays silent, lips closed.
 At 00:07.000, <Subject 2> (S2), in the voice following <Audio 2>, turns her head toward <Subject 1> and replies knowingly, with a small smirk: <d>[English] Oh, I'm pretty sure we're Doom's bitches.</d> <Subject 1> stays silent, lips closed.
@@ -400,13 +401,10 @@ At 00:09.800, <Subject 1> (S1), in the same voice following <Audio 1> as her lin
 At 00:11.500, <Subject 2> (S2), in the same voice following <Audio 2> as her line at 00:07.000, shrugs, keeping the smirk, and says: <d>[English] I know what I said.</d> <Subject 1> stays silent, lips closed.
 At 00:12.800, both women slowly turn their heads and look straight into the camera with deadpan expressions, holding still.
 At 00:14.000, the scene cuts to black.
-</detailed_description>
-<overall_soundscape>
+overall_soundscape:
 A quiet indoor room tone with a faint, even ambience. Small sounds of costume fabric rustle as the women turn and shrug. There is a brief silent beat as they stare at the camera, then the cut to black lands in silence.
-</overall_soundscape>
-<non_diegetic_music>
+non_diegetic_music:
 N/A
-</non_diegetic_music>
 ```
 
 This clip needs about 14 seconds of frames.

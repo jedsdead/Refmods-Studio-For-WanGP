@@ -900,7 +900,7 @@ def _assemble(form: dict, media: list[Media], mode: str) -> str:
     sound = no_blank_lines(form["sound"]) or "N/A"
     music = no_blank_lines(form["music"]) or "N/A"
     if mode == "Reference":
-        # The guide's default format: each section between its own tags.
+        # The official Ref2VA format: each section under its plain heading, no tags and no closing line.
         body = "\n".join(b for b in (style, action) if b)
         parts = [("subject_definitions", subject_definitions(form, media) or "N/A"),
                  ("summary", f"{task_prefix(media, form)} {_s(form['summary'])}".strip()),
@@ -908,7 +908,7 @@ def _assemble(form: dict, media: list[Media], mode: str) -> str:
                  ("detailed_description", body),
                  ("overall_soundscape", sound), ("non_diegetic_music", music)]
         parts = [(name, text) for name, text in parts if name not in form["off"]]
-        return no_blank_lines("\n".join(f"<{name}>\n{text}\n</{name}>" for name, text in parts))
+        return no_blank_lines("\n".join(f"{name}:\n{text}" for name, text in parts))
     lines = []
     instruction = keyframe_line(mode, form)
     if instruction:

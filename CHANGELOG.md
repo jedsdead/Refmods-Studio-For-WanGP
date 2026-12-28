@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.9.3] — 2026-12-28
+
+- **Section headings follow the official Ref2VA guide**: `subject_definitions:`, `summary:`, `retention_analysis:` and
+  the rest each on their own line with the text below, without `<...>` tags or closing lines. The Prompt Builder,
+  the Arm page's Cast buttons and the bundled H3 prompt-writing guide all write it this way. Insert on the Arm page
+  finds both forms, so older prompts with tags get their cast sections replaced too.
+
 ## [1.9.2] — 2026-12-28
 
 - **Cast tab** on the Generator page's Refmods panel opens Refmods Studio on its Cast page, instead of turning the
