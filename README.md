@@ -207,7 +207,7 @@ Studio offers a small module, `refmods_studio_api`, to plugins running in the sa
 
 ```python
 import refmods_studio_api as rs   # registered when Studio loads
-rs.version                        # 2; goes up when anything below changes shape
+rs.version                        # 3; goes up when anything below changes shape
 rs.list_mods()                    # the Library's mods: id ("h3:<name>" / "flux:<name>"), name, folder, kind, length,
                                   # has_audio, description, concept, packs...
 rs.thumb(mod_id, big=False)       # JPEG bytes of a mod's preview, or None
@@ -216,6 +216,8 @@ rs.state_rows([{"id": "h3:chars/mara", "strength": 1.0, "on": True}])
 rs.cast(state_value, settings=None)
                                   # version 2: the cast for those mods: subject_definitions, summary,
                                   # retention_analysis and the three as "text", or None
+rs.packs()                        # version 3: the saved packs (name, kind, character, members with their roles and
+                                  # settings, its voice, and a ready h3_refmod_state value for the switched-on ones)
 ```
 
 Version 2 also gives each `list_mods()` item its `cast` and `defaults`, and `state_rows` uses a mod's saved settings

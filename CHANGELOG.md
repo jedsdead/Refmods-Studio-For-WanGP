@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.9.1] — 2026-12-28
+
+- `refmods_studio_api` version 3: **`packs()`**, every saved pack with its kind, character, members (roles, what they
+  provide, their settings), its voice and a ready `h3_refmod_state` value for its switched-on mods, so another plugin
+  (the Video Editor's Cast) can bring in a whole pack as one subject.
+
 ## [1.9.0] — 2026-12-28
 
 - **Cast tab** (beside Packs): who each pack or mod is in a prompt. A pack is one subject (Character, Location, Prop

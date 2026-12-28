@@ -11,6 +11,7 @@ so it can't be imported by path):
     rs.state_rows(picks)          # the value for custom_settings["h3_refmod_state"] (a JSON string), or None
     rs.cast(state_value)          # version 2: the armed mods' cast as {"subject_definitions", "summary",
                                   #   "retention_analysis", "subjects", "text"}, or None
+    rs.packs()                    # version 3: the saved packs, each one subject (see packs())
 
 picks is a list of {"id": mod_id, "strength": float, "on": bool, ...} with any of the per-mod options the Arm page
 has (see PICK_OPTIONS). Only H3 mods go into h3_refmod_state; Flux ids are skipped. Unknown keys are ignored, so
@@ -22,7 +23,7 @@ from __future__ import annotations
 
 import json
 
-version = 2   # 2 (1.9): cast(), and each mod's saved settings (defaults) used by state_rows
+version = 3   # 2 (1.9): cast(), and each mod's saved settings (defaults) used by state_rows; 3 (1.9.1): packs()
 
 # Per-mod options a pick may carry, as the Arm page names them.
 #   send_as        "pictures" | "sheet" | "video" | "group"   (pictures mods with several pictures)
@@ -133,6 +134,41 @@ def cast(state_value, settings=None):
     if not parts:
         return None
     return dict(parts, text=cast_mod.text(parts))
+
+
+def packs():
+    """Every saved pack (version 3), for importing a pack as one cast member:
+    [{"name", "kind": "character"|"location"|"prop"|"style"|"mixed", "subject_name", "description",
+      "subject": the character's details as list_mods()' "cast" holds them (kind, name, gender, ... no parts/sheet),
+      "members": [{"id": "h3:<mod>", "mod", "role", "on": bool, "parts": [...] or None, "sheet": bool or None,
+                   "strength", "send_as", "influence_pct", "use_audio", "clean", "label", "audio_label"}],
+      "voice": the id of the member that is its voice, or None,
+      "state_value": the h3_refmod_state value for its switched-on members (as state_rows gives it), or None}]
+    A pack that isn't "mixed" is one subject; a mixed pack is a set of mods, each its own subject."""
+    from . import storage
+    out = []
+    for pack_name in storage.list_packs():
+        pack = storage.read_pack(pack_name) or {}
+        if not pack:
+            continue
+        members = []
+        for m in pack.get("members") or []:
+            if not isinstance(m, dict) or not m.get("mod"):
+                continue
+            send_as = m.get("send_as") if m.get("send_as") in SEND_AS else ("video" if m.get("as_video") else "pictures")
+            members.append({"id": f"h3:{m['mod']}", "mod": m["mod"], "role": m.get("role") or "generic",
+                            "on": m.get("on", True) is not False, "parts": m.get("parts"),
+                            "sheet": m.get("sheet") if isinstance(m.get("sheet"), bool) else None,
+                            "strength": m.get("strength", 1.0), "send_as": send_as,
+                            "influence_pct": m.get("influence_pct", 100), "use_audio": m.get("use_audio", True) is not False,
+                            "clean": bool(m.get("clean")), "label": m.get("label"), "audio_label": m.get("audio_label")})
+        voice = next((m["id"] for m in members if m["on"] and m["role"] == "voice"), None)
+        subject = pack.get("subject") if isinstance(pack.get("subject"), dict) else {}
+        out.append({"name": pack_name, "kind": pack.get("kind") or "mixed",
+                    "subject_name": pack.get("subject_name") or "", "description": pack.get("description") or "",
+                    "subject": dict(subject), "members": members, "voice": voice,
+                    "state_value": state_rows([dict(m) for m in members if m["on"]])})
+    return out
 
 
 def _packs_of(rows):
