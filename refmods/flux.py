@@ -677,14 +677,15 @@ def _wrap_flux2() -> bool:
     orig_encode_refs = flux_main.encode_image_refs
     _ORIG["flux2_encode_refs"] = orig_encode_refs
 
-    def patched_encode_image_refs(ae, img_ctx):
+    # 1.8.2: WanGP's own arguments (tile_size, from Dec 2026, and anything later) go through untouched.
+    def patched_encode_image_refs(ae, img_ctx, *args, **kwargs):
         pending = _PENDING.get("flux2")
         marks = [getattr(img, "_flux_refmod", None) for img in (img_ctx or [])]
         if not pending or not any(m is not None for m in marks):
-            return orig_encode_refs(ae, img_ctx)
+            return orig_encode_refs(ae, img_ctx, *args, **kwargs)
         real = [img for img, m in zip(img_ctx, marks) if m is None]
         mods = [pending[m] for m in marks if m is not None]
-        tokens, ids = orig_encode_refs(ae, real) if real else (None, None)
+        tokens, ids = orig_encode_refs(ae, real, *args, **kwargs) if real else (None, None)
         from models.flux.flux2_adapter import prc_img
         device = tokens.device if tokens is not None else _device()
         extra_tokens, extra_ids = [], []
@@ -751,14 +752,15 @@ def _wrap_flux3() -> bool:
     orig_forward = Flux3VAE.forward
     _ORIG["flux3_vae_forward"] = orig_forward
 
-    def patched_forward(self, x, encode=False, tile_size=1024):
+    def patched_forward(self, x, *args, **kwargs):
+        encode = kwargs.get("encode", args[0] if args else False)
         queue = _PENDING.get("flux3")
         if encode and queue:
             item = queue.pop(0)
             if item is not None:
                 _, latent = item
                 return latent.to(x.device, dtype=x.dtype)
-        return orig_forward(self, x, encode=encode, tile_size=tile_size)
+        return orig_forward(self, x, *args, **kwargs)   # 1.8.2: WanGP's own arguments, whatever they are
 
     def patched_generate(self, *args, **kwargs):
         selection, job = read_payload(kwargs.get("custom_settings"))

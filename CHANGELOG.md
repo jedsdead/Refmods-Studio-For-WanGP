@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.8.2] — 2026-12-28
+
+- **Flux mods work again on the latest WanGP**, which stopped generations with "patched_encode_image_refs() got an
+  unexpected keyword argument 'tile_size'". WanGP's Flux 2 reference encoding now takes a tile size; Refmods' hook
+  passes it (and anything WanGP adds later) through. The Flux 3 hook does the same.
+
 ## [1.8.1] — 2026-12-25
 
 - **Send to Video Editor sends the cast too** (editors that take it): every Prompt Builder subject, in

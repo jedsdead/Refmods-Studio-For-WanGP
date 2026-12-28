@@ -1,5 +1,5 @@
 {
-  "_doc": "Encodes the SKILL.md workflow for a single-shot writer. Required sections are listed most-important first: if the token budget is tight, later entries are dropped first. Selectors after # match section titles by prefix (e.g. '4.2', 'XVII', 'Points Most').",
+  "_doc": "Encodes the SKILL.md workflow for a single-shot writer. Required sections are listed most-important first: if the token budget is tight, later entries are dropped first. Selectors after # match section titles by prefix (e.g. '4.2', 'XVII', 'Points Most'). Updated December 2026 for the current guide: design sheets, dialogue scenes, fight video guide notes, animated fights, and the tested lessons (Wushu duels, character swap) as a retrieval pool for Deepy.",
   "always": [
     "SKILL.md#The user's standing rules for sequences",
     "SKILL.md#Points Most Often Got Wrong",
@@ -215,6 +215,108 @@
         "references/panorama-360-en.txt"
       ],
       "boost": 4
+    },
+    {
+      "when": {
+        "keywords": [
+          "design sheet",
+          "design sheets",
+          "character sheet",
+          "character sheets",
+          "model sheet",
+          "turnaround",
+          "line-up sheet",
+          "location sheet",
+          "prop sheet",
+          "props sheet"
+        ]
+      },
+      "include": [
+        "SKILL.md#Design Sheets"
+      ],
+      "boost": 4
+    },
+    {
+      "when": {
+        "keywords": [
+          "dialogue",
+          "says",
+          "line",
+          "lines",
+          "conversation",
+          "talk",
+          "talks",
+          "speaks",
+          "speech",
+          "voice"
+        ]
+      },
+      "include": [
+        "SKILL.md#Dialogue Scenes"
+      ],
+      "boost": 3
+    },
+    {
+      "when": {
+        "combat": true
+      },
+      "optional": [
+        "SKILL.md#Fight video guide notes"
+      ],
+      "boost": 2
+    },
+    {
+      "when": {
+        "combat": true,
+        "keywords": [
+          "anime",
+          "animated",
+          "animation",
+          "cel",
+          "sakuga",
+          "2d"
+        ]
+      },
+      "include": [
+        "SKILL.md#Animated fights"
+      ],
+      "boost": 3
+    },
+    {
+      "when": {
+        "combat": true,
+        "keywords": [
+          "wushu",
+          "staff",
+          "spear",
+          "double lightsaber",
+          "flourish",
+          "flourishes",
+          "spin",
+          "spins"
+        ]
+      },
+      "optional": [
+        "SKILL.md#Lessons from tested sequences"
+      ],
+      "boost": 3
+    },
+    {
+      "when": {
+        "keywords": [
+          "swap",
+          "replace",
+          "replaces",
+          "guide video",
+          "source video",
+          "motion reference",
+          "character swap"
+        ]
+      },
+      "include": [
+        "SKILL.md#Lessons from tested sequences"
+      ],
+      "boost": 4
     }
   ],
   "exclude": [
@@ -223,12 +325,13 @@
     "SKILL.md#Findings from public H3 guides and tools",
     "references/weapon-combat-en.txt#XV",
     "references/weapon-combat-en.txt#XVI",
-    "references/weapon-combat-en.txt#XX"
+    "references/weapon-combat-en.txt#XX",
+    "SKILL.md#Making design sheets",
+    "SKILL.md#H3 Image character sheet template"
   ],
   "enhancer_exclude": [
     "references/wan2gp-prompts.md",
     "references/unarmed-action-director-zh.txt",
-    "SKILL.md#Combat LoRAs in Wan2GP",
     "SKILL.md#Automatic selection",
     "SKILL.md#Model and sampling",
     "SKILL.md#Weights",
@@ -238,5 +341,8 @@
     "SKILL.md#Format for the parser",
     "SKILL.md#Window commands"
   ],
-  "deepy_exclude": []
+  "deepy_exclude": [],
+  "retrieval_pool": [
+    "SKILL.md#Lessons from tested sequences"
+  ]
 }

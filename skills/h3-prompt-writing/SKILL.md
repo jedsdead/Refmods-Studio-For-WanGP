@@ -1,6 +1,6 @@
 ---
 name: "h3-prompt-writing"
-description: "Write MiniMax H3 video prompts (T2VA, I2VA, FL2VA, L2VA, Ref2VA): structures, soundscape, music, keyframes, reference labels, 360 panoramas. Covers weapon, unarmed and one-vs-many fights, Wan2GP sliding-window sequences, the Ref2VA/RefMod subject format, and automatic per-fight-type choice of Wan2GP combat LoRAs (BUNNY Weapon Combat, Fight Flow, Combat Base V2): triggers, weights, per-window multipliers."
+description: "Write MiniMax H3 video prompts (T2VA, I2VA, FL2VA, L2VA, Ref2VA): structures, soundscape, music, keyframes, reference labels, design sheets, 360 panoramas. Covers weapon, unarmed and one-vs-many fights, Wan2GP sliding-window sequences, the Ref2VA/RefMod subject format, and automatic per-fight-type choice of Wan2GP combat LoRAs (BUNNY Weapon Combat, Fight Flow, Combat Base V2): triggers, weights, per-window multipliers."
 routing: "Planning, reviewing or troubleshooting a MiniMax H3 video or a sliding-window sequence (when you are about to write the prompt itself, call minimax_h3_prompt_guide instead: it returns the same method narrowed to that mode, window and subject matter)"
 ---
 
@@ -40,6 +40,10 @@ routing: "Planning, reviewing or troubleshooting a MiniMax H3 video or a sliding
 10. For any multi-window Wan2GP sequence, apply "The user's standing rules for
     sequences" below without being asked, and run its pre-delivery checklist
     before handing the file over.
+11. Before writing any prompt with reference pictures, ask whether the
+    references are design sheets (see "Design Sheets" below), unless the user
+    has already said. If they are, write the definitions, retention lines and
+    shots as that section describes; if not, use the usual reference format.
 
 ## The user's standing rules for sequences
 
@@ -407,6 +411,239 @@ N/A
 
 This clip needs about 14 seconds of frames.
 
+## Design Sheets
+
+An optional kind of reference, used for some prompts and not others. Before
+writing a prompt with reference pictures, ask whether they are design sheets or
+ordinary references (face contact sheets, costume sheets on a faceless display
+form, photos, 360 panoramas), unless the user has already said. The answer
+changes the subject definitions, the retention lines and several shot
+sentences.
+
+What counts as a design sheet:
+
+- **Labelled character design sheet:** a title, full-body turnaround views at
+  one scale with a height ruler, a weapon or action pose, head close-ups, and a
+  props panel with dimension lines, all labelled.
+- **Location design sheet:** a grid of panels showing one place from several
+  camera positions, matched to the planned shots.
+- **Any drawn or painted reference** used for a different finished look (anime
+  sheets for a live-action film).
+
+### Writing prompts with design sheets
+
+- **Character sheet definition:** `<Picture 1> is a labelled multi-view
+  character design sheet of one single woman, providing the design of the
+  facial features, skin colour, eyes, hair, burn scar, clothing and lightsaber
+  of <Subject 1>, and the lightsaber's size. One single Darth Siren stands in
+  any frame, and the sheet's panel layout, labels and rulers never appear in a
+  frame.` Features come "from one panel of <Picture 1>". Naming the labels and
+  rulers keeps the sheet's text out of the video.
+- **Location sheet definition:** `<Picture 2> is a multi-view location design
+  sheet of one single street, providing the layout, buildings, signs and
+  lighting of <Subject 2>. One single view of the street fills any frame and the
+  sheet's panel layout never appears as a frame.` Tie each shot to its panel by
+  position ("the street behind her, as in the top-middle panel of <Picture 2>"),
+  and say in retention that each shot shows the one view of its panel. Use a
+  location sheet instead of a single background when the shots cut between
+  angles.
+- **Sizes from the sheet go in the text as well.** "Her short silver lightsaber
+  hilt, 30 cm long ...", and at ignition "about one metre long, more than three
+  times the length of its hilt". A separate prop reference changed size from
+  shot to shot; a sheet showing the prop in the character's hand plus a ruler
+  held it better.
+- **A prop drawn attached in the sheet reappears.** With the hilt on her belt in
+  the turnaround views, a second hilt stayed on the belt after she drew it. Draw
+  the turnaround views with the belt bare and the hilt only in the weapon pose
+  and the props panel; in the prompt, say where it hangs until drawn and "while
+  she holds it, her belt carries only its round silver buckle".
+- **Drawn sheets for a live-action film** (tested November 2026, worked
+  reasonably well with anime sheets): call them design sheets "drawn in an
+  animated style" or "painted", providing the design; describe the character as
+  "filmed as a real live-action woman with natural skin texture", the location
+  as "a real set of wet concrete and rusted metal", crowd creatures and droids
+  as "practical"; retention `partially_preserved`, "follow the design sheet,
+  filmed in live action". Open the style paragraph with the live-action look
+  line. If the drawn look leaks through, move "photographic realism" earlier
+  and repeat it in the close-ups.
+- **Anime sheets for an anime film:** the style paragraph describes the look
+  (late-1990s cel animation for mature audiences, hand-inked characters with
+  thin even lines, realistic proportions, flat cel colours with one hard-edged
+  shadow tone, over detailed hand-painted backgrounds). Describe the style
+  rather than naming Ghost in the Shell or Monster, which can pull in those
+  characters' faces.
+
+### Making design sheets (H3 Image, Flux Klein)
+
+- Refer to inputs as "image 1", "image 2" and give each one job ("take from it
+  only her clothing and lightsaber hilt"). H3 Image always runs its prompt
+  optimiser when references are attached.
+- **Character sheet layout that worked:** landscape, plain flat light grey
+  background, a title, a top row of full-body views at one scale on one
+  baseline with a height ruler (front, three-quarter, left profile, back, weapon
+  pose), a bottom row of three head close-ups and a props panel with dimension
+  lines. Labels are small dark grey sans-serif text with thin leader lines,
+  every label quoted exactly, ending "No other text."
+- **Series consistency:** add a finished sheet as a style-only reference: "take
+  from it only its drawing style, its sheet layout and its label style, and
+  nothing of her face, skin, hair or clothing."
+- **Location sheet:** a 2 x 3 grid of one place from six camera positions
+  matched to the planned shots. The reverse-view panel often comes out as a
+  mirror of the first; usable, but check it.
+- **Check every generated sheet before use:** misspelt labels ("tunin",
+  "routters"), dimension lines that do not match their object, two copies of a
+  prop drawn at different sizes, and the beam-to-hilt ratio (1 m to 30 cm is
+  about 3.3). Fix them on the image.
+
+### H3 Image character sheet template
+
+The tested template behind the Siren, Spite, Kalvessa, Glory and Esek Thane
+sheets (November-December 2026). Fill the `{...}` fields, keep everything else
+word for word, and always give the user the full prompt. Use a landscape size
+(2048 x 1152). Ask for any field the user has not given (name, height,
+lightsaber colour, costume) rather than inventing it silently; if a default is
+used, say so.
+
+Pick the variant by what the references are:
+
+- **A. Anime sheet from live-action references:** image 1 = face picture or
+  contact sheet, image 2 = costume sheet (if any), image 3 = a finished anime
+  sheet as style-only reference.
+- **B. Live-action sheet from an anime sheet:** image 1 = the anime sheet
+  (layout, labels, designs), image 2 = face picture. Picture faces beat video
+  faces in testing.
+- **C. Redo an existing anime sheet with a better face:** image 1 = the current
+  sheet, image 2 = live-action face still.
+
+Opening paragraph, per variant:
+
+```text
+A. A labelled character model sheet of one single {man/woman}, {NAME}, drawn as a realistic adult anime character in exactly the style of image 3. Image 1 is a live-action photo of {his/her} face: take from it only {his/her} facial identity, face shape, features, skin tone and hair, and redraw them completely as hand-drawn anime, replacing the photographic look entirely. Image 2 is a live-action costume sheet on a faceless display form: take from it only {his/her} clothing and props, leaving out the display form. Image 3 is a finished anime character sheet of a different {man/woman}: take from it only its drawing style, its sheet layout and its label style, and nothing of that character's face, skin, hair or clothing.
+B. A live-action photographic character model sheet of one single {man/woman}, {NAME}, recreated from image 1 with the same layout. Image 1 is a drawn anime character sheet of {him/her}: keep its exact layout, every panel, pose, camera angle, figure size and position, the title, every label word for word, the height ruler and the dimension lines, and replace every drawn figure with a real studio photograph of one real {actor/actress} in costume in the same pose, at the same angle and in the same place, replacing the drawn look entirely. Image 2 is a photo of {his/her} face: take from it only {his/her} facial identity, facial features and face shape, the same in every view.
+C. A labelled anime character model sheet of one single {man/woman}, {NAME}, redrawn from image 1 with exactly the same layout and in exactly the same drawing style. Image 1 is {his/her} current anime character sheet: keep its layout, every panel, pose, camera angle, figure size and position, the title, every label word for word, the height ruler, the props panel and the dimension lines, {his/her} clothing and props. Image 2 is a live-action photo of {his/her} face: take from it only {his/her} facial identity, face shape and facial features, and redraw them as hand-drawn anime in every view, so that every face on the sheet is clearly the person in image 2, replacing the photographic look entirely.
+```
+
+Style paragraph (anime for A and C, photographic for B):
+
+```text
+Style: exactly the style of image {3 or 1}, realistic adult anime from late-1990s cel animation: clean hand-inked line art with thin, even, dark outlines; flat cel colours with one hard-edged shadow tone and a single sparing highlight; facial features drawn with clean lines; realistic adult proportions and anatomy; soft, even studio light identical in every panel; flat painted colour throughout, like a scanned animation cel.
+Photographic style: real studio photographs shot on a full-frame camera with a sharp prime lens, soft, even studio light from the upper left identical in every panel, natural skin texture and pores, real fabric weave and folds, real {materials}, crisp focus throughout. A plain, flat light grey background; small, clean dark grey sans-serif labels and thin straight leader lines printed over the photographs as graphic text, as in image 1.
+```
+
+Layout, character and closing (all variants):
+
+```text
+Layout: a landscape sheet on a plain, flat light grey background. Title centred at the top in small, clean dark grey capitals: "{NAME IN CAPITALS} — CHARACTER SHEET". All labels are small, clean dark grey sans-serif text joined to their features by thin straight leader lines.
+Top row, left to right, five full-body views at exactly the same scale, all with their feet on one baseline, with a thin vertical height ruler at the far left marked "{x.xx} m ({x} ft {x} in)" level with the top of {his/her} head: (1) front view, labelled "FRONT"; (2) three-quarter front view, labelled "THREE-QUARTER"; (3) left profile, labelled "LEFT PROFILE"; (4) back view, labelled "BACK"; (5) {weapon or signature pose, e.g. a front view holding the lit lightsaber upright in a two-handed guard, the hilt at waist height and the {colour} beam rising past the top of the head}, labelled "{POSE LABEL}". In views 1 to 4 {he/she} stands in a relaxed neutral pose with {his/her} hands empty, {his/her} belt bare apart from its {buckle}. Costume labels on view 1: "{label 1}", "{label 2}", "{label 3}", "{label 4}", "{label 5}".
+Bottom row, left to right: three head-and-shoulders close-ups, from the front, at a three-quarter angle and in left profile, labelled "{face label 1}", "{face label 2}", "{face label 3}" and "{face label 4}"; then a props panel drawn to one scale: above, the unlit hilt lying level, {hilt description}, with a dimension line exactly spanning the hilt labelled "Hilt: {30 cm (12 in)}"; below, the same hilt at the same size, lit, a straight cylindrical beam of glowing {colour} light of even thickness with a rounded end, more than three times the length of the hilt, with a dimension line exactly spanning the beam labelled "Beam: 1 m (39 in)".
+Character: {age, build, height; skin colour over face, ears, neck and hands alike; eyes; hair; scars and tattoos with side and count}. {He/She} wears {full costume description}.
+One single {man/woman} throughout, every panel fully {hand-drawn/photographic}. No other text.
+```
+
+Template notes, from testing:
+
+- **Belt bare in views 1 to 4**, the hilt only in the pose and props panel. A
+  hilt drawn on the belt produced a second hilt in video after it was drawn.
+- **Both props-panel hilts at the same size, lines spanning exactly what they
+  label.** Generated sheets got this wrong on every first attempt; it is still
+  worth checking.
+- **Repeat the target look** (hand-drawn or photographic) in the opening, the
+  image's job, the style paragraph and the last line: H3 Image's optimiser
+  otherwise leans toward the photo reference. If it still drifts, swap the
+  image order so the reference whose look you want comes first.
+- **Keep weathering and age as "a few clean lines"** on anime faces; long
+  wrinkle descriptions pull the face toward photorealism.
+- **Long weapons or wide poses get their own wide panel** (a joined double
+  lightsaber is about 2.6 m tip to tip); squeezed into a narrow slot, one beam
+  gets dropped.
+- **Non-lightsaber weapons** use the same props panel with their own parts
+  ("Hilt" and "Blade"), and a size in the pose ("about the length of her arm").
+- **Group line-up sheet:** four full-body front views on one baseline with a
+  generic height ruler ("2 m", "1.5 m", "1 m", "0.5 m"), a name label under
+  each ("NAME — RANK"), and a row of three-quarter head close-ups labelled with
+  the name only; check that details have not swapped between characters.
+- **Ships and locations** use the same frame: a title, every view labelled
+  directly under it, a length or direction label, the style of the finished
+  establishing image as a style-only reference, light grey background for
+  ships, dark grey with white labels for location sheets. Location panels use
+  the ring direction labels SPINWARD, ANTI-SPINWARD, PORT SIDE, STARBOARD SIDE,
+  HUBWARD, so video prompts can name the view.
+
+## Dialogue Scenes
+
+Adapted from the BUNNY workflow's "Dialogue Scene Director Pro" template
+(translated December 2026, not yet tested on the user's setup). Use it for any
+window built around talking. The user's tested rules win where they differ:
+voices get only a per-line tone, never a voice type; the soundscape holds no
+voices; each line is spoken on its speaker's own shot; dialogue is staged
+standing or seated, never walking. The template's fixed "Voice Identity"
+descriptions, voices in `overall_soundscape`, and holding on the listener while
+the speaker talks off screen are left out for those reasons.
+
+- **Only what the camera sees and the microphone hears.** Never write an
+  emotion or inner state (nervous, suspicious, guilty, realises, restrained,
+  subtext). Translate it into timed, visible behaviour: "her hands stop for
+  about 0.4 seconds and she does not look up; she pauses about 0.5 seconds
+  before answering", "her eyes rest on the vial in his hand for about 0.6
+  seconds, then rise to his face". The line's tone still names the delivery.
+- **Turn the performance down.** Fewer big eyebrow raises, wide eyes, frowns,
+  nods, head shakes, head tilts, big gestures, sighs, sudden volume. Prefer a
+  0.3-1 s reaction delay, a hand movement pausing, a named eyeline change, one
+  blink, a slight breath, a jaw tightening, a small change at the mouth corner,
+  carrying on with what they were doing.
+- **Delivery beside each important line**, 2-5 of: what they are doing before
+  it, the pause before it, where they look, volume, pace, one stressed word,
+  how the line ends ("the last word dropping away"), what they do after.
+- **Conversational lines** when Claude writes dialogue: short sentences, half
+  sentences, questions answered with something else, unfinished endings,
+  brief silences; no speeches or characters explaining what both know. The
+  user's own lines stay as written.
+- **Keep them busy in place.** Dialogue happens inside small activity at their
+  spot: turning a page, pouring, straightening a robe, putting a prop away,
+  looking out of a window. Keep the activity small and finished before the
+  next line, so it is not replayed.
+- **Eyelines have a direction**: "moves her eyes from his face to the ledger on
+  the table", never just "looks away". Eye contact is not constant: they look
+  at an object, the door, the floor, look up only after speaking, meet eyes
+  for under a second.
+- **Props carry the performance**: a hand touches the cup but does not lift
+  it, a document is picked up and put down again, a hand rests on the door
+  handle without opening it.
+- **Coverage.** Typical shot counts: 5 s 1-3, 8 s 2-4, 10 s 2-5, 15 s 3-6.
+  Every cut needs a reason (new information, a new prop, a reaction worth
+  seeing, a position change, a sound intruding, a hand worth watching,
+  someone leaving or approaching). No cut on every line, no mechanical
+  shot-reverse-shot loop, no push-in or orbit without a reason. A silent
+  reaction shot of the listener goes between lines, with lips closed, never
+  under a line.
+- **Lighting written as a visible structure** (when no 360 panorama fixes the
+  light): the key source and its direction, which side of the face is lit and
+  which keeps a natural shadow, how weak the fill is, which areas each practical
+  lamp reaches, and whether the background sits brighter or darker than the
+  characters. Example: "a lamp on the left lights only her left cheek, one side
+  of the nose and the shoulder; the right side of her face keeps a clear but
+  detailed shadow; cool window light lifts only the shadows; the wall lamp
+  glows locally". No "cinematic lighting" or "dramatic lighting" alone. Any
+  change in light comes from a character entering or leaving a real source's
+  area. State once that key direction, exposure, skin tone and white balance
+  stay the same across the cuts.
+- **Skin and materials.** Default wording: "natural skin reflectance, small
+  restrained highlights only on the cheekbones and bridge of the nose, light
+  visible skin texture and natural tonal variation"; avoid glossy, glowing,
+  wet-looking or ultra-smooth skin unless there is sweat or rain. Keep hair
+  strands separate, fabric weave, folds and seams visible, and dark clothing
+  textured rather than flat black.
+- **Moderate depth of field**: the background slightly soft but recognisable,
+  layered by brightness and distance; creamy bokeh and heavy blur only on
+  request.
+- **Face stability in close-ups**, one sentence in the first close-up: "her
+  features keep a stable outline while she speaks and turns her head slightly,
+  her lip movement clear, her eyes and lashes steady through each blink, her
+  hairline crisp against the skin". Use this instead of "8K" or
+  "masterpiece".
+- **Music** is `N/A` for dialogue unless asked; never use music in place of
+  performance.
+
 ## Weapon Combat
 
 `references/weapon-combat-en.txt` is the authority on what the fighters actually
@@ -571,6 +808,20 @@ Fight-type writing rules that go with the table:
   in phase 2 automatically.
 - In the author's workflow, `0.65 / 0.25` was two separate LoRAs (Fight Flow at
   0.65, Motion Repair at 0.25), not two phases.
+- **Motion Repair (Action Continuity Repair) LoRA**, from the BUNNY ComfyUI
+  workflows (December 2026, not yet tested in Wan2GP). It is a different kind
+  of LoRA from the combat ones: Combat decides how strong the action is, Motion
+  Repair whether it completes stably (limb stability, two-person contact,
+  continuity in fast motion). The author's two-pass weights: stage 1 Combat as
+  the main LoRA (1.00 in the FL2VA workflow) with Motion Repair 0.5-0.7 (higher
+  for complex fast action); stage 2 Combat 0.65 and Motion Repair 0.2-0.3, where
+  stage 2 only cleans up blur, ghosting and noise. If the action is not fast or
+  hard enough, raise Combat, not Motion Repair. If stage 1 looks right but
+  stage 2 goes soft, shifts contact points or changes the rhythm, lower stage-2
+  Motion Repair first. It also suits other fast-action LoRAs (sport, dance,
+  parkour). In Wan2GP, start it at about 0.25 beside the combat LoRAs and
+  watch for warping, as with the other stacked LoRAs; it still needs the
+  prompt to state the action, the contact point and the result.
 
 ### Triggers
 
@@ -581,6 +832,7 @@ one. Drop combat triggers from windows with no fighting.
 - **Weapon Combat (BUNNY):** `BUNNY.`
 - **Fight Flow:** `Melee weapon interaction` (weapons), `Unarmed combat
   interaction` (hand to hand), `Gun-fu interaction.` (gun-fu).
+- **Motion Repair:** `bunny_crisp_motion` (optional).
 - **Combat Base V2:** no trigger for the most stable anatomy and motion;
   `prfight2` for higher intensity; `prfight2, prfin1` for heavy finishers and
   stunt impacts. The V1 triggers (`prfight1`, `prfin1`, `prslow1`) belong to
@@ -764,6 +1016,59 @@ one. Drop combat triggers from windows with no fighting.
     disappeared behind him). Name both beams again in the closing guard.
   - A step written into every exchange, lead foot matching the striking hand,
     was tried first and replaced by this lead-beam model.
+- **Wushu-style duels (tested December 2026, Dathomir sequence, worked).**
+  Writing lightsaber, staff and spear fights as Wushu fights gave livelier,
+  more readable duels. Keep the one-timestamp-per-exchange structure and the
+  height, contact and vocabulary rules above, and add:
+  - *Say it is a Wushu fight* in the fight shot, and write fast-paced
+    exchanges that land: name the techniques (a turning sweep, a rising
+    block, a spinning strike), with the beam, staff or spear rotating through
+    the hands.
+  - *Flourishes and spins* go in the gaps between exchanges (as a fighter
+    lands from a dodge, or recovers from a shove), never in place of a block.
+    Wushu poses and held pauses only on a spoken line or a beat the user names.
+  - *Give each fighter a named style* and keep it all fight: a single
+    lightsaber mixing kenjutsu, dao and two-handed jian as the moment needs; a
+    one-handed fighter in jian style with sword fingers on the free hand; a
+    double lightsaber as a middle-grip Wushu staff, beams alternating; dual
+    lightsabers with Niten Ichi-ryū economy and shuang dao spins when
+    surrounded; a spear spun like the staff.
+  - *Staff against staff* (a double lightsaber against a spear or another
+    staff): right end meets right end and left meets left, the contact in the
+    middle between the two fighters, alternating right, left, right, left.
+  - *A weapon that cannot take a beam* (a spear shaft) touches a beam only on
+    the part that can (green-mist-shrouded spikes); say so in the staff rule and
+    in every exchange.
+  - *One fight per window.* Two duels intercut in one window lost contact and
+    mixed up the fighters; give each duel its own window and intercut in the
+    edit.
+- **Lookalike characters swap faces (December 2026).** Two pale-skinned
+  Nightsisters with similar descriptions swapped faces, and the one who was
+  small in frame took the other's face. Fixes: load the pictures in subject
+  order and keep that order through a run (a wrong order caused it); load
+  only the characters on screen in that window; write contrasting
+  descriptions (age, hair or hood, costume colour, tattoos); name the
+  character in every shot she is in ("the bald, hoodless Talzin
+  (<Subject 4>)"); and never describe one as the other's relative
+  ("Kalvessa's daughter" pulled the two faces together).
+- **Facing a building, shoot along the line.** Two characters kneeling face
+  to face before a hut came out perpendicular to it in a side-on profile
+  shot. An over-the-shoulder shot from directly behind one, looking straight
+  at the other with the doorway right behind her, held the orientation.
+  When characters stand at someone's left or right shoulder, check which side
+  of frame that puts them on for each camera direction, and film side views
+  from the side where they stand on the far side.
+- **Splitting a double lightsaber on screen failed.** Pulling the lit, joined
+  hilts apart made the character spin the hilt and left a beam between the
+  halves. Switch both beams off, pull the hilts straight apart with empty air
+  between them, then ignite each one; or cut the change and open the next
+  shot already dual wielding.
+- **Constant lightsaber hum.** For a steady hum under a scene where beams stay
+  lit, open the soundscape with "A constant low lightsaber hum runs
+  underneath every shot, close-ups included, sitting quietly beneath the
+  dialogue." When the beams switch off mid-window, write "a low lightsaber hum
+  at the very start, ending in sharp switch-off hisses" and leave it out of
+  later windows.
 - **Blades hold together only in a bind.** The constant white flare goes in the
   bind shot only. Written as a general rule ("burns for as long as they stay
   locked") it turns every clash into a lock; arm jolts and bent elbows in
@@ -932,6 +1237,122 @@ one. Drop combat triggers from windows with no fighting.
   collarbones so the neck shows.
 - **Positive phrasing only**, especially for anything that must not be seen
   (nudity, wrong props): describe what the camera does see.
+
+### Fight video guide notes (minimax-h3.com, read December 2026)
+
+From an unofficial, general guide to H3 fight videos (no example prompts,
+settings or LoRAs). The user's tested rules outrank it; items marked "to test"
+are unconfirmed.
+
+- **A goal and a style per fighter.** In the fight shot's opening, say what
+  each fighter wants and how they fight, contrasted: one presses forward, the
+  other evades and counters. It sits beside the screen-direction sentence (who
+  drives whom). Each exchange should open a route, close one or shift control.
+- **Identity swaps happen at crossings and re-entries.** Faces and costumes
+  swap most often when fighters cross paths or one comes back into view after
+  being hidden behind the other. Keep each fighter on their own side of frame,
+  and avoid spins or passes that take one behind the other; if a crossing is
+  needed, restate who is where and what they wear in the next beat.
+- **Start and end positions.** State where an exchange starts and where it
+  ends (who has been driven back toward what), and cut to a wider view when
+  the spatial relationship blurs. Positions should match across every cut.
+- **Effects clear before the next beat.** Contact flashes, motion trails and
+  impact effects follow the attack and fade before the next important action;
+  keep them brief and small enough that the hands, beams and faces stay
+  readable.
+- **Damage matches the visible force** of the contact, and the result of an
+  attack shows in the following view.
+- **Recovery only on big beats.** The guide suggests a recoil, steadying step
+  or return to guard after each major action. Tested reactions on every
+  lightsaber catch slowed the fight and were rejected, so use recovery only
+  after a disarm, a dodged sweep, a leap or the end of a bind, and start the
+  next move from the recovered position.
+- **Sliding feet and weightless landings:** name the support foot, the
+  push-off and the landing for jumps, flips and leaps.
+- **Several opponents** each get distinct clothing, with one active at a time.
+- **Camera jobs:** wide two-shot to set positions, side tracking for footwork,
+  low angle for pressure, take-offs and landings, overhead for routes and
+  threats, impact close-up for the decisive contact, reaction shot, wide
+  aftermath for displacement. Keep the attack direction consistent with the
+  reaction across cuts.
+- **Crop check.** On the 2.40:1 crop, frame duel shots so beam tips, weapon
+  tips and feet stay inside the crop, and check this in the edit.
+- **Motion reference as a loose guide (tested December 2026, weak).** A real
+  fight clip given as `<Video 1>` "providing only the choreography, timing and
+  camera", with `attribute_transfer` in retention, carried the cuts across
+  and little else. Use the character-swap format below instead.
+- **Character swap from a guide video (tested December 2026, worked).** To
+  put the user's characters into a real fight or performance clip, treat the
+  clip as a video edit, not a motion hint. Plain field headers, this layout:
+  ```
+  [/duration=Ns]
+  subject_definitions:
+  <Subject 1> is [name, sex, age, build, skin over the whole body, eyes, hair, marks, full clothing, weapon], [features] from one panel of the labelled character design sheet <Picture 1>. She replaces the [source performer, named by what they wear] in <Video 1>, and holds [new weapon] in place of [the source prop].
+  <Subject 2> ... (same shape for each performer)
+  <Subject 3> is [the new location], replacing the [studio/background] of <Video 1>: [description], with [new object] in the place of [each set object: box, mats, marker pole].
+  <Video 1> is the source video for the target video edit, supplying cuts, camera angles, camera movement, timing, framing, choreography, footwork, leaps and spins.
+  summary:
+  [video editing + reference generation] The target video is an edited version of <Video 1>, re-rendered as a photorealistic live-action [scene]. <Subject 1> replaces the [performer] and <Subject 2> replaces the [performer], in <Subject 3>.
+  retention_analysis:
+  <Subject 1> (appears in all shots): fully_preserved - [defining features].
+  <Subject 3> (appears in all shots): fully_preserved - [location features].
+  <Video 1> (appears in all shots): fully_preserved - original cuts, camera angles and movement, framing, timing and choreography.
+  detailed_description:
+  [Style line, the prop swap and the contact-flash rule, then one [Shot N] per source shot, cut at the source's own timestamps, each describing what the source performers actually do there.]
+  overall_soundscape:
+  non_diegetic_music:
+  ```
+  Rules that made it work:
+  - *Match performers by clothing, not side.* "Replaces the older man in the
+    long brown cloak" holds through a pass where the fighters change sides;
+    when they do, name the new sides in the shot straight after the pass.
+  - *Map every set object* to something in the new location (padded box to
+    stone altar block, crash mats and floor to wet stone, marker pole to a
+    spire), or it appears as-is.
+  - *Describe the source's real action* in each shot, from frame-by-frame
+    review of the clip (who spins, who leaps, where the bursts fall), and cut
+    at the source's own cut times (find them with ffmpeg scene detection).
+  - *Clean the clip first:* blur out watermarks (ffmpeg delogo) and strip the
+    audio, so neither leaks into the video or acts as an audio reference.
+  - *The contact flash must be a hard rule.* "Every contact throws a flash"
+    was missed on quick contacts. Write: "Every time the two red beams cross
+    or touch, at that exact moment, a brief bright yellow-white arc flash
+    bursts at the crossing point, lighting up [what it lights]; every single
+    contact flashes, however quick", repeat "flashing at every contact" in
+    each burst, and tie a crackle to "every single contact" in the
+    soundscape.
+  - *Costume motion:* tell a robe to "swirl and flare exactly as the [source
+    cloak] does" when the source costume drives the movement.
+  - Replacing the whole background worked; keeping the source background is
+    the simpler fallback if a swap falls apart.
+- **Fight terms are not enough.** Named techniques (feint, bind, riposte) do
+  not guarantee execution; keep describing the movement itself, and keep the
+  lightsaber vocabulary rules (no "parry" or "blade").
+
+### Animated fights (same guide, to test)
+
+For animated shorts, alongside the anime style paragraph under "Design
+Sheets":
+
+- **Define the look and the motion together:** how shadows behave (one
+  hard-edged cel shadow tone that moves with the light), what motion trails
+  look like (thin speed lines or a colour smear following the weapon's arc),
+  how key poses read (held a beat on the strongest frame of a strike), and
+  how effects are drawn (flat-coloured shapes with clean edges).
+- **Distinct materials even in flat colour:** cloth, metal, skin, water and
+  energy each get their own treatment (cloth in soft folded shapes, metal with
+  one sharp highlight band, energy as a glowing flat shape with a bright core).
+- **Trails follow the attack and clear** before the next important action, so
+  the next contact reads.
+- **A recurring prop** gives the fight character (a scarf, a sheathed sword, a
+  hat that keeps nearly falling off).
+- **One memorable rule with a visible consequence** suits stylised fights (the
+  fight happens on a giant's palm; every block splashes ink): state the rule
+  and show what it changes, and keep each attack's result readable however
+  fantastical it is.
+- **Check consistency after every camera change:** contours, shading,
+  proportions and effect shapes are where animated styles drift; when a style
+  breaks after a cut, repeat the style sentence in that shot.
 
 ### Findings from public H3 guides and tools (checked October 2026)
 
