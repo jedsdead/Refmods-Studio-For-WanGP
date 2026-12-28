@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.9.2] — 2026-12-28
+
+- **Cast tab** on the Generator page's Refmods panel opens Refmods Studio on its Cast page, instead of turning the
+  panel itself into the Cast page with no way back to arming.
+
 ## [1.9.1] — 2026-12-28
 
 - `refmods_studio_api` version 3: **`packs()`**, every saved pack with its kind, character, members (roles, what they

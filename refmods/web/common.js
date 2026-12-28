@@ -357,8 +357,12 @@
     } else {
       RS.fullscreen($("fsBox"), $("subSwitch"));
       RS.show(RS.views[hash] ? hash : (RS.store("refmods.view") || "library"));
-      // "Open in Studio" in the Generator page's panel asks for the Arm page this way.
-      window.addEventListener("storage", (e) => { if (e.key === "refmods.view" && e.newValue === "arm" && RS.current !== "arm") RS.show("arm"); });
+      // "Open in Studio" in the Generator page's panel asks for the Arm page this way, and (1.9.2) its Cast tab
+      // button for the Cast page: "refmods.goto" is "<view>|<time>", so asking twice still counts.
+      window.addEventListener("storage", (e) => {
+        if (e.key === "refmods.view" && e.newValue === "arm" && RS.current !== "arm") RS.show("arm");
+        if (e.key === "refmods.goto" && e.newValue) { const view = e.newValue.split("|")[0]; if (RS.views[view] && RS.current !== view) RS.show(view); }
+      });
     }
     try {
       const active = (await RS.api("jobs")).jobs || [];

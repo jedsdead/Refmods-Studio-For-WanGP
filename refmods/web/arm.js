@@ -614,7 +614,7 @@
         try { await navigator.clipboard.writeText(text); toast("Copied the reference order."); } catch (_) { toast("Couldn't reach the clipboard.", true); }
       }
       if (act === "opts") { S.options = !S.options; renderSide(); fitFrame(); }
-      if (act === "castview") RS.show("cast");
+      if (act === "castview") { if (RS.compact) openStudio("cast"); else RS.show("cast"); }
       if (act === "castcopy" && S.mirror && S.mirror.cast) {
         try { await navigator.clipboard.writeText(S.mirror.cast); toast("Copied the cast sections."); } catch (_) { toast("Couldn't reach the clipboard.", true); }
       }
@@ -699,17 +699,22 @@
     // Coming back to the page (another tab, Create, the Library) picks up new mods quietly.
     document.addEventListener("visibilitychange", () => { if (!document.hidden) loadItems().then(() => { render(); if (S.pick) renderPicker(); }); });
     RS.armed($("aClear"), () => edit(() => { S.rows = []; }, true));
-    $("aStudio").addEventListener("click", () => {
+    $("aStudio").addEventListener("click", () => openStudio("arm"));
+  }
+  // The Generator page's panel has no tabs of its own: its Studio buttons open Refmods Studio's tab on a page.
+  function openStudio(view) {
+    {
       try {
         RS.store("refmods.armModel", S.model);
-        RS.store("refmods.view", "arm");
+        RS.store("refmods.view", view);
+        RS.store("refmods.goto", view + "|" + Date.now());
         const d = window.parent.document;
         const tab = [...d.querySelectorAll("button[role=tab]")].find((t) => t.textContent.trim() === "Refmods Studio");
         if (!tab) { toast("Couldn't find the Refmods Studio tab.", true); return; }
         tab.click();
         setTimeout(() => { const sub = [...d.querySelectorAll(".rs-studio-tabs button[role=tab]")].find((t) => t.textContent.trim() === "Refmods"); if (sub) sub.click(); }, 150);
       } catch (_) { toast("Couldn't reach WanGP's tabs.", true); }
-    });
+    }
   }
 
   // In the Generator page's panel the page is as tall as its content, so WanGP's own page scrolls, not this one.
