@@ -1142,6 +1142,8 @@ class MiniMaxH3RefModsPlugin(WAN2GPPlugin):
         self.request_global("get_base_model_type")
         self.request_global("set_model_settings")          # fork.34: restore on load
         self.request_global("collect_custom_settings_from_inputs")   # fork.42
+        self.request_global("exec_prompt_enhancer_engine")         # 1.8.3: the enhancer hears about armed mods
+        self.request_global("resolve_prompt_enhancer_settings")
         self.request_component("refresh_form_trigger")     # fork.34
         try:   # fork.34: a readable RefMods line in each output's info
             self.register_data_hook("before_metadata_save", outputinfo.before_metadata_save)
@@ -1225,6 +1227,16 @@ class MiniMaxH3RefModsPlugin(WAN2GPPlugin):
             err4 = patches.install_collect_custom_settings_patch(orig_collect, self.set_global)
             if err4:
                 print(f"[Refmods] {err4}")
+
+        orig_exec = getattr(self, "exec_prompt_enhancer_engine", None)   # 1.8.3
+        orig_resolve = getattr(self, "resolve_prompt_enhancer_settings", None)
+        if callable(orig_exec) and callable(orig_resolve):
+            from . import enhancer_note
+            from .patches import is_minimax_h3_refmod_capable
+            err5 = enhancer_note.install(orig_exec, orig_resolve, self.set_global,
+                                         lambda mt: is_minimax_h3_refmod_capable(mt, get_base_mt))
+            if err5:
+                print(f"[Refmods] {err5}")
 
         orig_get_model_settings = getattr(self, "get_model_settings", None)
         if callable(orig_get_model_settings):

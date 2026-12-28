@@ -94,6 +94,9 @@ for each mod. Studio and the panels always show the same armed mods.
 - Picture and video mods with a saved soundtrack show **Its sound** on their card; while it's sent, and on audio
   mods, **Remove background** takes out music and noise (voices kept) for generations, without changing the mod
   (**No bg** in Classic controls).
+- **WanGP's Prompt Enhancer** is told about the armed mods: their labels (after your own references), names and
+  saved descriptions, so it can write them into the prompt. It can't see them, so a good description on each mod
+  (Library, a mod's **Name and description**) helps.
 - **Compress mods** (in the panel options) uses WanGP's reference compression on the mods: still and flat parts
   are left out for up to about twice as fast generation on MiniMax H3 Ref2VA. Step Skipping must be off.
 - In Studio, drag Library cards onto the **Arm** tab, or right-click one in the Library, to arm it. The Arm tab

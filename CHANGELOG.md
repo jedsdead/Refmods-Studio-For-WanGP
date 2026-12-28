@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.8.3] — 2026-12-28
+
+- **WanGP's Prompt Enhancer knows about armed mods** (MiniMax H3). Its instructions get a short note listing each
+  armed mod's `<Picture N>`, `<Video N>` or `<Audio N>`, numbered after the form's own references as the generation
+  numbers them, with the mod's name, kind and saved description. It can't see the mods, so it's told to describe
+  them only from that note. The Prompt Builder's own Enhance and Write are unchanged (they already list the labels).
+
 ## [1.8.2] — 2026-12-28
 
 - **Flux mods work again on the latest WanGP**, which stopped generations with "patched_encode_image_refs() got an
