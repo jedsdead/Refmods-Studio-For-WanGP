@@ -44,8 +44,10 @@
       `<div class="cap">MiniMax H3</div>` + tree("h3", "H3", S.folders.h3 || []) +
       ((S.folders.flux || []).length || S.items.some((i) => i.model === "flux")
         ? `<div class="cap">Flux 2</div>` + tree("flux", "Flux", S.folders.flux || []) : "") +
+      ((S.folders.magi2 || []).length || S.items.some((i) => i.model === "magi2")
+        ? `<div class="cap">MAGI-2</div>` + tree("magi2", "MAGI-2", S.folders.magi2 || []) : "") +
       (packs.length ? `<div class="cap">Packs</div>` + packs.map((p) => fold("pack:" + p, p, 0, false)).join("") : "") +
-      `<div class="cap">New folder</div><div class="newfold"><input id="newFolder" placeholder="characters/heroes" title="A / nests it. Start with flux/ for a Flux folder."><button id="newFolderBtn" class="small">Add</button></div>`;
+      `<div class="cap">New folder</div><div class="newfold"><input id="newFolder" placeholder="characters/heroes" title="A / nests it. Start with flux/ for a Flux folder, magi2/ for a MAGI-2 folder."><button id="newFolderBtn" class="small">Add</button></div>`;
     side.querySelectorAll(".fold").forEach((el) => {
       el.addEventListener("click", (e) => {
         if (e.target.dataset.del) return delFolder(e.target.dataset.del);
@@ -69,7 +71,7 @@
     if (!raw) return;
     let model = "h3";
     const head = raw.split("/")[0].toLowerCase();
-    if (head === "flux" || head === "h3") { model = head; raw = raw.split("/").slice(1).join("/"); }
+    if (head === "flux" || head === "h3" || head === "magi2") { model = head; raw = raw.split("/").slice(1).join("/"); }
     if (!raw) return toast("Type the folder's name after " + model + "/.", true);
     await act(api("folder", { model, path: raw }), () => loadMods(true));
   }
@@ -77,7 +79,7 @@
   function disarmDeleted(ids) {
     if (!RS.arm || !RS.arm.drop) return;
     let n = 0;
-    for (const model of ["h3", "flux"]) {
+    for (const model of ["h3", "flux", "magi2"]) {
       const names = ids.filter((id) => String(id).startsWith(model + ":")).map((id) => String(id).slice(model.length + 1));
       if (names.length) n += RS.arm.drop(names, model);
     }
@@ -121,7 +123,7 @@
       return;
     }
     grid.innerHTML = list.map((it) => {
-      const badges = [it.model === "flux" ? `<span class="badge flux">Flux</span>` : `<span class="badge ${it.kind}">${it.kind === "image" ? "pic" : it.kind}</span>`];
+      const badges = [it.model === "flux" ? `<span class="badge flux">Flux</span>` : it.model === "magi2" ? `<span class="badge magi2">MAGI-2</span>` : `<span class="badge ${it.kind}">${it.kind === "image" ? "pic" : it.kind}</span>`];
       if (it.has_audio && it.kind !== "audio") badges.push(`<span class="badge snd" title="Has a soundtrack">♪</span>`);
       if (it.model === "h3" && it.kind !== "audio" && !it.frames) badges.push(`<span class="badge warn" title="No stored encoder frames">!</span>`);
       if (!it.usable) badges.push(`<span class="badge warn" title="Won't load">✕</span>`);
@@ -146,12 +148,14 @@
         const it = byId(id); if (!it) return;
         const ids = S.picked.has(id) && S.picked.size > 1 ? [...S.picked] : [id];
         const picked = ids.map(byId).filter(Boolean);
-        const h3 = picked.filter((x) => x.model === "h3").map((x) => x.name), fx = picked.filter((x) => x.model === "flux").map((x) => x.name);
+        const h3 = picked.filter((x) => x.model === "h3").map((x) => x.name), fx = picked.filter((x) => x.model === "flux").map((x) => x.name),
+          mg = picked.filter((x) => x.model === "magi2").map((x) => x.name);
         const armed = RS.arm.has(it.name, it.model);
         RS.menu(e, [
           [ids.length > 1 ? `${ids.length} selected` : it.leaf],
           ids.length > 1 && h3.length ? [`Arm ${h3.length} H3 mod${h3.length === 1 ? "" : "s"}`, () => RS.arm.arm(h3, "h3")] : null,
           ids.length > 1 && fx.length ? [`Arm ${fx.length} Flux mod${fx.length === 1 ? "" : "s"}`, () => RS.arm.arm(fx, "flux")] : null,
+          ids.length > 1 && mg.length ? [`Arm ${mg.length} MAGI-2 mod${mg.length === 1 ? "" : "s"}`, () => RS.arm.arm(mg, "magi2")] : null,
           ids.length > 1 ? null : armed ? ["Disarm", () => RS.arm.disarm(it.name)] : ["Arm", () => RS.arm.arm([it.name], it.model), it.usable === false],
           ["Open", () => openMod(id)],
           ["Show armed mods", () => RS.show("arm")],
@@ -176,7 +180,8 @@
   // ---------------------------------------------------------------- several at once
   function destinations() {
     return [["h3", "H3 (top)"]].concat((S.folders.h3 || []).map((f) => ["h3/" + f, "H3/" + f]),
-      [["flux", "Flux (top)"]], (S.folders.flux || []).map((f) => ["flux/" + f, "Flux/" + f]));
+      [["flux", "Flux (top)"]], (S.folders.flux || []).map((f) => ["flux/" + f, "Flux/" + f]),
+      [["magi2", "MAGI-2 (top)"]], (S.folders.magi2 || []).map((f) => ["magi2/" + f, "MAGI-2/" + f]));
   }
   function renderBulk() {
     const n = S.picked.size;
@@ -333,6 +338,13 @@
           <select id="fxLayout">${RS.session.layouts.map(([l, v]) => `<option value="${esc(v)}"${v === RS.session.layout_default ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
         <div class="row"><button data-job="convert" class="primary">Convert</button></div>`);
     }
+    if (h3 && it.kind === "image") {   // 2.0
+      html += sec("magi2", "Convert to MAGI-2", "", `
+        <p class="explain">Makes a MAGI-2 mod from this mod's pictures (its stored encoder frames, or decoded with the H3 model). The H3 mod stays.</p>
+        <div class="row"><label class="inline">Longest side <input id="mgSize" type="number" class="num" min="0" max="1024" step="16" value="0"> px</label>
+          <span class="muted small">0 keeps full size</span></div>
+        <div class="row"><button data-job="to_magi2" class="primary">${busy("to_magi2") ? "Converting…" : "Convert"}</button></div>`);
+    }
     box.innerHTML = html;
     wireDetail(it, d);
   }
@@ -360,6 +372,7 @@
       if (b.dataset.refresh) extra.refresh = true;
       if (op === "clean_audio") extra.as_copy = $("cleanCopy") ? $("cleanCopy").checked : true;
       if (op === "strength") extra.strengths = [...box.querySelectorAll(".stv")].map((x) => +x.value).filter((v) => v > 0);
+      if (op === "to_magi2") extra.size = +($("mgSize") || {}).value || 0;
       if (op === "convert") Object.assign(extra, { flux_model: $("fxModel").value, budget: +$("fxBudget").value, layout: $("fxLayout").value });
       RS.job(op, Object.assign({ ids: [it.id] }, extra)).then(() => renderDetail());
     }));

@@ -152,6 +152,9 @@ audio, video { width: 100%; }
 .result { border-left: 3px solid var(--ok); padding: 6px 9px; background: var(--panel2); border-radius: 6px; font-size: 13px; display: flex; flex-direction: column; gap: 5px; }
 .result.bad { border-left-color: var(--err); }
 #view-create:not(.flux) .flux-only, #view-create.flux .h3-only { display: none !important; }
+#view-create:not(.magi2) .magi-only, #view-create.magi2 .h3-only { display: none !important; }
+#view-create:not(.magicomp) .magi-size { display: none !important; }
+.badge.magi2 { background: var(--magi, #8a5cc7); }
 #view-create.encode .compressed { display: none !important; }
 
 /* crop */

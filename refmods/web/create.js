@@ -3,7 +3,7 @@
 (function () {
   "use strict";
   const RS = window.RS, $ = RS.$, esc = RS.esc, enc = RS.enc, api = RS.api, toast = RS.toast;
-  const S = { family: "h3", mode: "training", split: "all", sources: [], estimate: null, timer: 0, job: null, result: null };
+  const S = { family: "h3", magimode: "full", mode: "training", split: "all", sources: [], estimate: null, timer: 0, job: null, result: null };
   const FORM_KEY = "refmods.create.options";
   const fileUrl = (token) => "api/upload?token=" + enc(token);
 
@@ -11,20 +11,21 @@
   function form() {
     const num = (id) => +$(id).value;
     return {
-      family: S.family, model: S.family === "flux" ? $("cFluxModel").value : RS.model(),
+      family: S.family, model: S.family === "flux" ? $("cFluxModel").value : S.family === "magi2" ? "" : RS.model(),
+      magi_mode: S.magimode, magi_size: num("cMagiSize"),
       name: $("cName").value.trim(), concept: $("cConcept").value, description: $("cDesc").value.trim(),
       split: S.split, mode: S.mode, budget: num("cBudget"), layout: $("cLayout").value,
-      video_as_pictures: S.family === "flux" || $("cAsPictures").checked, pictures_per_second: num("cPps"),
+      video_as_pictures: S.family !== "h3" || $("cAsPictures").checked, pictures_per_second: num("cPps"),
       audio_seconds: num("cAudioSecs"), use_clip_audio: $("cClipAudio").checked, clean_audio: $("cCleanAudio").checked,
       ref_resolution: num("cRefRes"), enc_resolution: num("cEncRes"), max_tokens: num("cMaxTok"),
       pool_h: num("cPoolH"), pool_w: num("cPoolW"), identity: num("cIdent"), multiplier: num("cMult"),
       merge: $("cMerge").checked, remove_background: $("cRembg").checked, save: !$("cTest").checked,
     };
   }
-  const KEPT = ["cPps", "cAudioSecs", "cRefRes", "cEncRes", "cMaxTok", "cPoolH", "cPoolW", "cIdent", "cMult", "cBudget", "cLayout"];
+  const KEPT = ["cPps", "cAudioSecs", "cRefRes", "cEncRes", "cMaxTok", "cPoolH", "cPoolW", "cIdent", "cMult", "cBudget", "cLayout", "cMagiSize"];
   const KEPT_CHECKS = ["cAsPictures", "cClipAudio", "cCleanAudio", "cMerge", "cRembg"];
   function saveOptions() {
-    const o = { family: S.family, mode: S.mode, split: S.split, fluxModel: $("cFluxModel").value };
+    const o = { family: S.family, magimode: S.magimode, mode: S.mode, split: S.split, fluxModel: $("cFluxModel").value };
     KEPT.forEach((id) => { o[id] = $(id).value; });
     KEPT_CHECKS.forEach((id) => { o[id] = $(id).checked; });
     RS.store(FORM_KEY, JSON.stringify(o));
@@ -36,16 +37,19 @@
     KEPT_CHECKS.forEach((id) => { if (o[id] !== undefined) $(id).checked = !!o[id]; });
     if (o.fluxModel && [...$("cFluxModel").options].some((x) => x.value === o.fluxModel)) $("cFluxModel").value = o.fluxModel;
     setSeg("cFamily", "family", o.family || "h3"); setSeg("cMode", "mode", o.mode || "training"); setSeg("cSplit", "split", o.split || "all");
+    setSeg("cMagiMode", "magimode", o.magimode || "full");
   }
   function setSeg(id, key, value) {
     S[key] = value;
     $(id).querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset[key] === value));
     if (key === "family") {
       $("view-create").classList.toggle("flux", value === "flux");
-      const concepts = value === "flux" ? RS.session.flux_concepts : RS.session.concepts;
+      $("view-create").classList.toggle("magi2", value === "magi2");
+      const concepts = value === "h3" ? RS.session.concepts : RS.session.flux_concepts;
       const keep = $("cConcept").value;
-      RS.options($("cConcept"), concepts.map((c) => [c, RS.label(c)]), concepts.includes(keep) ? keep : (value === "flux" ? "identity" : "generic"));
+      RS.options($("cConcept"), concepts.map((c) => [c, RS.label(c)]), concepts.includes(keep) ? keep : (value === "h3" ? "generic" : "identity"));
     }
+    if (key === "magimode") $("view-create").classList.toggle("magicomp", value === "compressed");
     if (key === "mode") {
       $("view-create").classList.toggle("encode", value === "encode");
       $("cModeNote").textContent = value === "encode" ? "Exact, best for faces. Bigger." : "Pooled and smaller, for general concepts.";
@@ -85,7 +89,7 @@
       const facts = s.kind === "image" ? `${s.width}×${s.height}` : s.kind === "video" ? `${s.width}×${s.height} · ${(+s.seconds || 0).toFixed(1)}s` : `${s.seconds != null ? (+s.seconds).toFixed(1) + "s" : ""}`;
       const edited = s.orig ? `<span class="muted">${s.kind === "video" ? "edited" : "cropped"}</span>` : "";
       const tools = s.kind === "image" ? `<div class="row"><button class="small cCrop">Crop</button><button class="small cSubj" title="Crop to the person or object, found with Wan2GP's background removal">To subject</button><button class="small cBlur" title="Blur everything behind the person or object">Blur back</button>${edited}</div>`
-        : s.kind === "video" && S.family === "flux" ? `<div class="row"><span class="muted">the whole video</span><button class="small cCrop" title="Crop, turn or mirror the video">Crop…</button>${edited}</div>`
+        : s.kind === "video" && S.family !== "h3" ? `<div class="row"><span class="muted">the whole video</span><button class="small cCrop" title="Crop, turn or mirror the video">Crop…</button>${edited}</div>`
         : `<div class="trim">Use <input type="number" class="tA" min="0" max="${s.seconds}" step="0.1" value="${(+s.start || 0).toFixed(1)}"> to <input type="number" class="tB" min="0" max="${s.seconds}" step="0.1" value="${(+s.end || 0).toFixed(1)}"> s</div>
            <div class="row"><button class="small cTrim">Trim…</button>${s.kind === "video" ? `<button class="small cCrop" title="Crop, turn or mirror the video">Crop…</button>` : ""}${trimmed(s) ? `<span class="muted">${(s.end - s.start).toFixed(1)}s kept</span>` : ""}${s.kind === "video" ? edited : ""}</div>`;
       return `<div class="src" data-i="${i}" draggable="true"><div class="pic">${pic}</div><span class="n">${label}</span>
@@ -137,7 +141,7 @@
     document.querySelectorAll("#view-create .video-opt").forEach((x) => { x.hidden = !kinds.has("video"); });
     document.querySelectorAll("#view-create .audio-opt").forEach((x) => { x.hidden = !kinds.has("audio") && !kinds.has("video"); });
     document.querySelectorAll("#view-create .clip-audio").forEach((x) => { x.hidden = !kinds.has("video") || kinds.has("audio"); });
-    $("cAsPictures").closest(".video-opt").querySelector(".pps").hidden = S.family !== "flux" && !$("cAsPictures").checked;
+    $("cAsPictures").closest(".video-opt").querySelector(".pps").hidden = S.family === "h3" && !$("cAsPictures").checked;
   }
 
   // The trim editor's Use frame and Use audio: a new source from part of this one.
@@ -334,7 +338,7 @@
       RS.options($("cLayout"), RS.session.layouts.map(([l, v]) => [v, l]), RS.session.layout_default);
       $("cEncRes").value = RS.session.enc_default || 1024;
       loadOptions();
-      [["cFamily", "family"], ["cMode", "mode"], ["cSplit", "split"]].forEach(([id, key]) => $(id).addEventListener("click", (e) => {
+      [["cFamily", "family"], ["cMode", "mode"], ["cSplit", "split"], ["cMagiMode", "magimode"]].forEach(([id, key]) => $(id).addEventListener("click", (e) => {
         const b = e.target.closest("button"); if (!b) return;
         setSeg(id, key, b.dataset[key]); renderSources(); changed();
       }));

@@ -40,6 +40,7 @@ from shared.utils.plugins import WAN2GPPlugin
 
 from . import core, encframes, storage
 from . import flux, flux_ui   # fork.31
+from . import magi2, magi_ui   # 2.0: MAGI-2 Full
 from . import outputinfo   # fork.34
 import time
 from .patches import (EXTRACT_WRAPPER_KEY, SETTING_GENERATE, STASH_KEY, install_patches,
@@ -1151,6 +1152,7 @@ class MiniMaxH3RefModsPlugin(WAN2GPPlugin):
                             "re-encoding it every generation.")
         self._patch_error = install_patches()
         self._flux_error = flux.install()   # fork.31: Flux 2 / Flux 3
+        self._magi2_error = magi2.install()   # 2.0: MAGI-2 Full
         try:   # fork.32: every mod file in its model's folder (H3 / Flux)
             flux.sort_mod_files()
         except Exception as e:
@@ -1208,6 +1210,8 @@ class MiniMaxH3RefModsPlugin(WAN2GPPlugin):
                           new_component_constructor=self._build_inline_refmods_section)
         self.insert_after(target_component_id="loras_multipliers",   # fork.31
                           new_component_constructor=self._build_inline_flux_section)
+        self.insert_after(target_component_id="loras_multipliers",   # 2.0
+                          new_component_constructor=self._build_inline_magi2_section)
 
     def post_ui_setup(self, components):
         """Wan2GP builds its whole model catalog (``models_def``, what
@@ -1646,6 +1650,9 @@ class MiniMaxH3RefModsPlugin(WAN2GPPlugin):
     def _build_inline_flux_section(self):   # fork.31
         return flux_ui.build_inline(self)
 
+    def _build_inline_magi2_section(self):   # 2.0
+        return magi_ui.build_inline(self)
+
     def _submit(self, api_session, model_type, overrides, callbacks):
         """fork.39: a plugin job (extract, decompile, Library job, Flux
         extraction) is tagged with an id, and its own record of what it
@@ -1908,8 +1915,11 @@ class MiniMaxH3RefModsPlugin(WAN2GPPlugin):
         errors = []
         if getattr(self, "_flux_error", None):
             errors.append(f"Flux mods are off: {self._flux_error}")
+        if getattr(self, "_magi2_error", None):
+            errors.append(f"MAGI-2 mods are off: {self._magi2_error}")
         root = os.path.abspath(os.path.dirname(storage.refmods_dir()))
         paths = [("MiniMax H3 mods", storage.refmods_dir()), ("Flux mods", flux.mods_dir()),
+                 ("MAGI-2 mods", magi2.mods_dir()),
                  ("Packs", storage.packs_dir()), ("Previews", os.path.join(root, "previews")),
                  ("Decompiled files", os.path.join(root, "decompiled")), ("Uploads", os.path.join(root, "uploads"))]
         return {"lines": lines, "autoarm": _autoarm_summary(auto), "autoarm_on": bool(auto.get("on")),

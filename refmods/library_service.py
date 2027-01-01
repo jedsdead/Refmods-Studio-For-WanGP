@@ -22,7 +22,7 @@ import uuid
 
 from PIL import Image
 
-from . import core, flux, storage
+from . import core, flux, magi2, storage
 
 AUDIO_LATENTS_PER_SECOND = 40
 FPS = 24
@@ -35,7 +35,7 @@ MAX_UPLOAD = 400 * 1024 * 1024
 
 def split_id(mod_id):
     model, _, name = str(mod_id or "").partition(":")
-    if model not in ("h3", "flux") or not name:
+    if model not in ("h3", "flux", "magi2") or not name:
         raise ValueError(f"not a mod id: {mod_id!r}")
     return model, name
 
@@ -45,6 +45,8 @@ def make_id(model, name):
 
 
 def mod_file(model, name):
+    if model == "magi2":
+        return magi2.mod_path(name)
     return flux.mod_path(name) if model == "flux" else storage.mod_path(name) + ".safetensors"
 
 
@@ -162,6 +164,25 @@ def _flux_item(name):
     }
 
 
+def _magi2_item(name):
+    """2.0: a MAGI-2 mod as the Library lists it."""
+    meta = magi2.read_meta(name)
+    if meta is None:
+        return None
+    path = magi2.mod_path(name)
+    folder, leaf = (name.rpartition("/")[0], name.rpartition("/")[2])
+    pictures = int(meta.get("pictures") or 0)
+    return {
+        "id": make_id("magi2", name), "model": "magi2", "name": name, "folder": folder, "leaf": leaf,
+        "kind": "image", "mode": f"compressed to {meta['size']} px" if meta.get("size") else "full",
+        "tokens": int(meta.get("tokens") or 0), "length": f"{pictures} picture{'s' if pictures != 1 else ''}",
+        "size_mb": round(os.path.getsize(path) / (1024 * 1024), 2), "mtime": os.path.getmtime(path),
+        "concept": meta.get("concept_type") or "identity", "description": meta.get("description") or "",
+        "has_audio": False, "frames": pictures, "packs": [], "custom_preview": os.path.isfile(preview_file("magi2", name)),
+        "usable": bool(meta.get("usable", True)), "thumb": pictures > 0, "cast": None, "defaults": None,
+    }
+
+
 def list_items():
     packs = _packs_by_mod()
     items = []
@@ -179,15 +200,39 @@ def list_items():
                 items.append(item)
         except Exception as exc:                                    # noqa: BLE001
             print(f"[Refmods] Library could not read Flux/{name}: {exc!r}")
+    for name in magi2.list_mods():
+        try:
+            item = _magi2_item(name)
+            if item:
+                items.append(item)
+        except Exception as exc:                                    # noqa: BLE001
+            print(f"[Refmods] Library could not read MAGI-2/{name}: {exc!r}")
     return items
 
 
 def folders():
-    return {"h3": storage.list_mod_folders(), "flux": flux.list_folders()}
+    return {"h3": storage.list_mod_folders(), "flux": flux.list_folders(), "magi2": magi2.list_folders()}
 
 
 def details(mod_id):
     model, name = split_id(mod_id)
+    if model == "magi2":
+        meta = magi2.read_meta(name)
+        if meta is None:
+            raise FileNotFoundError(name)
+        item = _magi2_item(name)
+        sizes = meta.get("sizes") or []
+        facts = [("Model", "MAGI-2 Full"), ("Pictures", str(meta.get("pictures", "?"))),
+                 ("Tokens", f"{int(meta.get('tokens') or 0):,}"),
+                 ("Mode", f"compressed, longest side {meta['size']} px" if meta.get("size") else "full reference"),
+                 ("Size", f"{item['size_mb']} MB")]
+        if sizes:
+            facts.append(("Picture sizes", ", ".join(f"{w}x{h}" for w, h in sizes[:6]) + (" …" if len(sizes) > 6 else "")))
+        if meta.get("converted_from"):
+            facts.append(("Converted from", f"H3 · {meta['converted_from']}"))
+        frames = [{"index": i, "label": f"picture {i + 1}"} for i in range(item["frames"])]
+        return {"item": item, "facts": facts, "frames": frames, "tags": [], "outputs": _outputs(model, name),
+                "strength": [], "pictures": 0, "audio_seconds": 0}
     if model == "flux":
         meta = flux.read_meta(name)
         if meta is None:
@@ -310,7 +355,7 @@ def _flux_auto_preview(name):
 def thumb(mod_id, big=False):
     model, name = split_id(mod_id)
     custom = preview_file(model, name)
-    source = custom if os.path.isfile(custom) else (mod_file(model, name) if model in ("h3", "flux") else None)
+    source = custom if os.path.isfile(custom) else (mod_file(model, name) if model in ("h3", "flux", "magi2") else None)
     if source and model == "flux" and source != custom and os.path.isfile(source):
         if flux.read_preview(name, 0) is None:
             try:
@@ -327,10 +372,12 @@ def thumb(mod_id, big=False):
     if source == custom:
         data = _jpeg(Image.open(custom), PREVIEW_EDGE if big else THUMB_EDGE)
     else:
-        raw = flux.read_preview(name, 0) if model == "flux" else _enc_jpeg(name, 0)
+        raw = (flux.read_preview(name, 0) if model == "flux" else magi2.read_preview(name, 0) if model == "magi2"
+               else _enc_jpeg(name, 0))
         if raw is None:
             return None
-        data = raw if big else _jpeg(Image.open(io.BytesIO(raw)), THUMB_EDGE)
+        data = (_jpeg(Image.open(io.BytesIO(raw)), PREVIEW_EDGE if big else THUMB_EDGE) if model == "magi2"
+                else raw if big else _jpeg(Image.open(io.BytesIO(raw)), THUMB_EDGE))
     with _thumbs_lock:
         if len(_thumbs) > 600:
             _thumbs.clear()
@@ -340,6 +387,9 @@ def thumb(mod_id, big=False):
 
 def frame(mod_id, index):
     model, name = split_id(mod_id)
+    if model == "magi2":
+        raw = magi2.read_preview(name, index)
+        return _jpeg(Image.open(io.BytesIO(raw)), PREVIEW_EDGE) if raw else None
     return _enc_jpeg(name, index) if model == "h3" else flux.read_preview(name, index)
 
 
@@ -413,7 +463,10 @@ def save(mod_id, new_name=None, description=None, concept=None):
     model, name = split_id(mod_id)
     typed = str(new_name or "").strip().replace("\\", "/")
     final = name
-    if model == "flux":
+    if model == "magi2":
+        final = magi2.rename_and_update(name, new_name=("/" + typed.lstrip("/")) if typed and typed != name else None,
+                                        description=description, concept=concept)
+    elif model == "flux":
         if typed and typed != name:
             final = flux.rename_and_update(name, new_name="/" + typed.lstrip("/"), description=description)
         elif description is not None:
@@ -439,7 +492,9 @@ def save(mod_id, new_name=None, description=None, concept=None):
 
 def copy(mod_id):
     model, name = split_id(mod_id)
-    if model == "flux":
+    if model == "magi2":
+        target = magi2.copy_mod(name)
+    elif model == "flux":
         target = flux.free_name(name)
         shutil.copy2(flux.mod_path(name), flux.mod_path(target))
         flux._rewrite(target, target, {"name": target.split("/")[-1]})
@@ -455,7 +510,8 @@ def delete(ids):
     gone, missing = [], []
     for mod_id in ids:
         model, name = split_id(mod_id)
-        ok = flux.delete_mod(name) if model == "flux" else storage.delete_refmod(name)
+        ok = (flux.delete_mod(name) if model == "flux" else magi2.delete_mod(name) if model == "magi2"
+              else storage.delete_refmod(name))
         (gone if ok else missing).append(name)
         for preview in (preview_file(model, name), preview_file("flux_auto", name) if model == "flux" else ""):
             if ok and preview and os.path.isfile(preview):
@@ -468,30 +524,33 @@ def delete(ids):
 
 def move(ids, destination):
     model, _, sub = str(destination or "h3").partition("/")
-    model = "flux" if model == "flux" else "h3"
+    model = model if model in ("flux", "magi2") else "h3"
     same = [split_id(i)[1] for i in ids if split_id(i)[0] == model]
     other = [split_id(i)[1] for i in ids if split_id(i)[0] != model]
-    moved, skipped = flux.move_mods(same, sub) if model == "flux" else storage.move_mods(same, sub)
+    moved, skipped = (flux.move_mods(same, sub) if model == "flux" else magi2.move_mods(same, sub) if model == "magi2"
+                      else storage.move_mods(same, sub))
     for entry in moved:
         old, new = (entry if isinstance(entry, (list, tuple)) else (entry, None))
         if new:
             _follow(model, old, new)
-    where = ("Flux" if model == "flux" else "H3") + (f"/{sub}" if sub else "")
+    where = {"flux": "Flux", "magi2": "MAGI-2"}.get(model, "H3") + (f"/{sub}" if sub else "")
     parts = [f"Moved {len(moved)} mod(s) to {where}."] if moved else []
     if other:
-        parts.append("H3 and Flux mods stay in their own folders: " + ", ".join(other) + ".")
+        parts.append("H3, Flux and MAGI-2 mods stay in their own folders: " + ", ".join(other) + ".")
     if skipped:
         parts.append("Skipped: " + "; ".join(f"{n} ({why})" for n, why in skipped))
     return {"ok": bool(moved), "message": " ".join(parts) or "Nothing to do."}
 
 
 def create_folder(model, path):
-    made = flux.create_folder(path) if model == "flux" else storage.create_mod_folder(path)
-    return {"ok": True, "message": f"Created {'Flux' if model == 'flux' else 'H3'}/{made}."}
+    made = (flux.create_folder(path) if model == "flux" else magi2.create_folder(path) if model == "magi2"
+            else storage.create_mod_folder(path))
+    return {"ok": True, "message": f"Created {({'flux': 'Flux', 'magi2': 'MAGI-2'}).get(model, 'H3')}/{made}."}
 
 
 def delete_folder(model, path):
-    gone = flux.delete_folder(path) if model == "flux" else storage.delete_mod_folder(path)
+    gone = (flux.delete_folder(path) if model == "flux" else magi2.delete_folder(path) if model == "magi2"
+            else storage.delete_mod_folder(path))
     return {"ok": bool(gone), "message": f"Deleted the folder {path}." if gone else "Nothing to do."}
 
 
@@ -505,7 +564,8 @@ def prompt_hint(ids):
     metas = []
     for mod_id in ids:
         model, name = split_id(mod_id)
-        meta = flux.read_meta(name) if model == "flux" else storage.read_refmod_meta(storage.mod_path(name))
+        meta = (flux.read_meta(name) if model == "flux" else magi2.read_meta(name) if model == "magi2"
+                else storage.read_refmod_meta(storage.mod_path(name)))
         if meta:
             metas.append(meta)
     return {"text": core.build_prompt_hint(metas) or ""}
@@ -907,6 +967,11 @@ class Jobs:
                                                     "as_copy": bool(payload.get("as_copy", True))})
                 elif op == "convert":
                     self._convert(record, model_type, names, payload)
+                elif op == "to_magi2":   # 2.0
+                    try:
+                        self._to_magi2(record, model_type, names, payload)
+                    finally:
+                        magi2.release_encoder()
                 elif op == "create":
                     self._create(record, payload)
                 else:
@@ -927,6 +992,16 @@ class Jobs:
         from . import create_service, flux_ui
         made, failed = [], []
         for family, model, spec in create_service.plan(payload.get("form") or {}, payload.get("sources") or []):
+            if family == "magi2":   # 2.0: only the Wan 2.2 VAE, no WanGP task
+                try:
+                    made.append("magi2:" + self._magi2_create(record, spec))
+                except Exception as exc:                          # noqa: BLE001
+                    traceback.print_exc()
+                    self._say(record, f"'{spec['name']}': {exc}")
+                    failed.append(f"magi2:{spec['name']}")
+                finally:
+                    magi2.release_encoder()
+                continue
             if not model:
                 raise RuntimeError("pick a " + ("Flux" if family == "flux" else "MiniMax H3") + " model first")
             if family == "flux":
@@ -952,6 +1027,50 @@ class Jobs:
             self._say(record, "Test run finished; nothing was saved.")
         else:
             raise RuntimeError(record["message"] or "nothing was made; see the console")
+
+    def _magi2_create(self, record, spec):
+        """2.0: a MAGI-2 mod from the Create page's pictures and videos (a video gives pictures at its rate)."""
+        from .order_ui import apply_order
+        images = [p for p in spec.get("images") or [] if p and os.path.isfile(p)]
+        videos = [p for p in spec.get("videos") or [] if p and os.path.isfile(p)]
+        pictures = []
+        for kind, path in apply_order(spec.get("order"), images, videos):
+            if kind == "img":
+                with Image.open(path) as picture:
+                    pictures.append(picture.convert("RGB"))
+            else:
+                pictures += flux._video_pictures(path, spec.get("pictures_per_second") or 1.0,
+                                                 lambda message: self._say(record, message))
+        return magi2.create(spec["name"], pictures, int(spec.get("size") or 0), spec.get("description") or "",
+                            spec.get("concept_type") or "identity", status=lambda message: self._say(record, message))
+
+    def _to_magi2(self, record, model_type, names, payload):
+        """2.0, Convert to MAGI-2: an H3 mod's pictures (its stored encoder frames, or decoded with the H3 model when
+        it has none) encoded with the Wan 2.2 VAE. The H3 mod stays."""
+        size = int(payload.get("size") or 0)
+        for name in names:
+            meta = storage.read_refmod_meta(storage.mod_path(name)) or {}
+            item = _h3_item(name, {}) or {}
+            pictures = []
+            for i in range(int(item.get("frames") or 0)):
+                raw = _enc_jpeg(name, i)
+                if raw:
+                    pictures.append(Image.open(io.BytesIO(raw)).convert("RGB"))
+            if not pictures:
+                if not model_type:
+                    self._say(record, f"'{name}' has no stored pictures: pick a MiniMax H3 model to decode it")
+                    continue
+                self._task(record, model_type, {"op": "decompile", "name": name})
+                for path in storage.list_decompiled(name)[0]:
+                    with Image.open(path) as picture:
+                        pictures.append(picture.convert("RGB"))
+            if not pictures:
+                self._say(record, f"'{name}': could not get its pictures")
+                continue
+            target = magi2.create(name, pictures, size, meta.get("description") or "",
+                                  meta.get("concept_type") or "identity", converted_from=name,
+                                  status=lambda message: self._say(record, message))
+            self._say(record, f"'{name}' -> MAGI-2/{target}")
 
     def _convert(self, record, model_type, names, payload):
         from . import flux_ui

@@ -8,10 +8,13 @@
   // 1.2.2: the page arms MiniMax H3 mods (the Refmods: MiniMax H3 panel) or Flux mods (the Refmods: Flux panel).
   const MODELS = {
     h3: { state: "rs-arm-state", bridge: "rs-arm-bridge", panel: "Refmods: MiniMax H3", needs: "a MiniMax H3 model" },
-    flux: { state: "rs-flux-state", bridge: "rs-flux-bridge", panel: "Refmods: Flux", needs: "a Flux 2 or Flux 3 Klein model" },
+    flux: { state: "rs-flux-state", bridge: "rs-flux-bridge", panel: "Refmods: Flux", needs: "a Flux 2 or Flux 3 Klein model", label: "Flux", max: 2 },
+    // 2.0: MAGI-2 Full mods (the Refmods: MAGI-2 panel). Armed like Flux mods: a simple list of up to 8.
+    magi2: { state: "rs-magi-state", bridge: "rs-magi-bridge", panel: "Refmods: MAGI-2", needs: "a MAGI-2 Full model", label: "MAGI-2", max: 1 },
   };
   const urlModel = new URLSearchParams(location.search).get("model");
-  const S = { model: urlModel === "flux" ? "flux" : (!RS.compact && RS.store("refmods.armModel") === "flux" ? "flux" : "h3"), all: [],
+  const savedModel = !RS.compact ? RS.store("refmods.armModel") : "";
+  const S = { model: MODELS[urlModel] ? urlModel : (MODELS[savedModel] ? savedModel : "h3"), all: [],
               raw: null, mirror: null, rows: [], packs: [], items: [], byName: {}, packList: [],
               lastEdit: 0, timer: null, open: {}, pick: null, options: false, asked: false };
   const SEND_AS = [["pictures", "separate pictures"], ["sheet", "contact sheet"], ["video", "one video"], ["group", "one label, full size"]];
@@ -80,7 +83,9 @@
     S.items = S.all.filter((i) => i.model === S.model && i.usable !== false);
     S.byName = {}; S.items.forEach((i) => { S.byName[i.name] = i; });
   }
-  const flux = () => S.model === "flux";
+  // Flux and MAGI-2 mods are armed the same simple way (a list with a strength each, no packs).
+  const flux = () => S.model !== "h3";
+  const mlabel = () => MODELS[S.model].label || "H3";
   function setModel(model) {
     if (model === S.model) return;
     S.model = model; if (!RS.compact) RS.store("refmods.armModel", model);
@@ -188,12 +193,12 @@
   // ---------------------------------------------------------------- rendering
   function fluxCard(row, i) {
     const it = S.byName[row.mod];
-    const sub = it ? ["Flux", it.length, it.tokens ? it.tokens.toLocaleString() + " tokens" : ""].filter(Boolean).join(" · ") : "not in your Flux mods folder";
+    const sub = it ? [mlabel(), it.length, it.tokens ? it.tokens.toLocaleString() + " tokens" : ""].filter(Boolean).join(" · ") : `not in your ${mlabel()} mods folder`;
     const chips = labelsFor(row.mod).map(([t]) => `<span class="lchip">${esc(t)}</span>`).join("");
     return `<div class="acard" data-i="${i}" draggable="true" title="Drag onto another card to swap their places. Right-click for more.">
       <div class="top">${thumb(it) ? `<img class="thumb" src="${thumb(it)}" alt="">` : `<span class="thumb"></span>`}
         <div style="flex:1;min-width:0"><div class="nm" title="${esc(row.mod)}">${esc(row.mod.split("/").pop())}</div><div class="sub">${esc(sub)}</div></div></div>
-      <div class="dial"><span>Strength</span><input type="range" min="0" max="2" step="0.05" value="${row.strength}" data-k="strength" aria-label="Strength"><b>${Number(row.strength).toFixed(2)}</b></div>
+      <div class="dial"><span>Strength</span><input type="range" min="0" max="${MODELS[S.model].max || 2}" step="0.05" value="${row.strength}" data-k="strength" aria-label="Strength"><b>${Number(row.strength).toFixed(2)}</b></div>
       <div class="chips">${chips}<span class="grow"></span><button class="small" data-k="remove">Remove</button></div>
     </div>`;
   }
@@ -244,7 +249,7 @@
       groups.push(groupHtml(pack.name, `${pack.kind || "mixed"} pack · ${idx.length} mod${idx.length === 1 ? "" : "s"}`, idx, pack));
     }
     const loose = S.rows.map((r, i) => (r.mod in inPack ? -1 : i)).filter((i) => i >= 0);
-    groups.push(groupHtml(flux() ? "Flux mods" : "Individual mods", S.rows.length ? (flux() ? `up to 8 · ${S.rows.length} armed` : "not in a pack") : "nothing armed yet", loose, null));
+    groups.push(groupHtml(flux() ? `${mlabel()} mods` : "Individual mods", S.rows.length ? (flux() ? `up to 8 · ${S.rows.length} armed` : "not in a pack") : "nothing armed yet", loose, null));
     $("aGroups").innerHTML = groups.join("");
     renderSide();
     if (S.pick) renderPicker();
@@ -352,6 +357,16 @@
   }
   function renderFluxSide() {
     const m = S.mirror || {}, c = m.counts || {};
+    if (S.model === "magi2") {
+      $("aSide").innerHTML = `
+      <div class="sidebox"><div class="row"><span class="cap">Reference order</span><span class="grow"></span><button class="small" data-act="copy">Copy</button></div>
+        <span class="small muted">MAGI-2 numbers every reference picture: your own come first, then each mod's. Write <b>&lt;name&gt;</b> in the prompt for all of a mod's pictures, or the numbers shown (ref_N works too).</span>
+        ${refRows(m.labels || [])}</div>
+      <div class="sidebox"><span class="cap">Size</span>
+        <span class="small">${c.images || 0} of 50 reference pictures · ${(c.tokens || 0).toLocaleString()} tokens</span>
+        <span class="small muted">Strength below 1 softens a mod's pictures, for a looser likeness.</span></div>`;
+      return;
+    }
     $("aSide").innerHTML = `
       <div class="sidebox"><div class="row"><span class="cap">Reference order</span><span class="grow"></span><button class="small" data-act="copy">Copy</button></div>
         <span class="small muted">Flux mods come after the generation's own references: +1 is the first reference after yours. The console logs each mod's exact label.</span>
@@ -379,7 +394,7 @@
         ${thumb(it) ? `<img src="${thumb(it)}" alt="">` : `<span class="ph"></span>`}<span class="t">${esc(it.leaf)}<span>${a ? "✓ Armed" : esc([it.kind, it.length].join(" · "))}</span></span></label>`; };
     const sel = [...p.sel].map((n) => S.byName[n]).filter(Boolean);
     const addTok = sel.reduce((n, it) => n + (it.tokens || 0), 0);
-    $("aPicker").innerHTML = `<header><strong>Arm ${flux() ? "Flux " : ""}mods</strong><span class="small muted">${flux() ? "right-click one to arm it now" : "into Individual mods · right-click one to arm it now"}</span><span class="grow"></span><button class="small" data-act="pclose" aria-label="Close">✕</button></header>
+    $("aPicker").innerHTML = `<header><strong>Arm ${flux() ? mlabel() + " " : ""}mods</strong><span class="small muted">${flux() ? "right-click one to arm it now" : "into Individual mods · right-click one to arm it now"}</span><span class="grow"></span><button class="small" data-act="pclose" aria-label="Close">✕</button></header>
       <div class="pbody">
         ${flux() ? "" : `<div class="seg"><button class="small${p.tab === "mods" ? " on" : ""}" data-ptab="mods">Mods</button><button class="small${p.tab === "packs" ? " on" : ""}" data-ptab="packs">Packs</button></div>`}
         ${p.tab === "mods" ? `
@@ -412,7 +427,7 @@
     if (Date.now() - S.lastEdit >= 1500) poll();
     const add = names.filter((n) => S.byName[n] && !S.rows.some((r) => r.mod === n));
     if (!add.length) { toast(names.some((n) => S.byName[n]) ? "Already armed." : "That mod can't be armed here."); return 0; }
-    if (flux() && S.rows.length + add.length > 8) { toast("The Flux panel takes up to 8 mods.", true); return 0; }
+    if (flux() && S.rows.length + add.length > 8) { toast(`The ${mlabel()} panel takes up to 8 mods.`, true); return 0; }
     edit(() => add.forEach((n) => S.rows.push(flux() ? { mod: n, strength: 1 } : withDefaults(n, { mod: n, strength: 1, as_video: false, use_audio: true }))), true);
     toast(`Armed ${add.length} mod${add.length === 1 ? "" : "s"}.`);
     return add.length;
@@ -700,7 +715,7 @@
       if (box(MODELS[S.model].state)) send({ op: "refresh" });
       render(); if (S.pick) renderPicker();
       b.disabled = false;
-      toast(`Mod list refreshed: ${S.items.length} ${flux() ? "Flux" : "H3"} mod${S.items.length === 1 ? "" : "s"}.`);
+      toast(`Mod list refreshed: ${S.items.length} ${mlabel()} mod${S.items.length === 1 ? "" : "s"}.`);
     });
     // 1.6.8: references loaded on the Generator form move the mods' numbers, so moving the pointer onto the panel
     // re-reads them (at most every few seconds, never in the middle of an edit).

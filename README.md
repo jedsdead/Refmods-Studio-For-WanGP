@@ -9,7 +9,7 @@ The button at the right of each page's header opens it full screen; Esc goes bac
 ![The Prompt Builder with Subjects folded: Insert, the writing boxes and the live preview](docs/images/prompt-builder-2.png)
 
 - **Refmods**: no-training reference mods for MiniMax H3 (Ref2VA, FL2VA, FL2VA ControlNet, H3-Image, P-H3-Image)
-  and Flux 2 / Flux 3. Compress a reference into a small `.safetensors` file once, then reuse it at any strength
+  Flux 2 / Flux 3 and MAGI-2 Full. Compress a reference into a small `.safetensors` file once, then reuse it at any strength
   without re-encoding it every generation.
 - **Prompt Builder**: builds MiniMax H3 prompts (T2VA, I2VA, FL2VA, L2VA, Ref2VA) from a form, inline under the
   prompt box and on its own subtab, with an optional panel that writes the prompt with WanGP's prompt enhancer and
@@ -107,6 +107,25 @@ for each mod. Studio and the panels always show the same armed mods.
 ![The Arm tab in Refmods Studio](docs/images/arm.png)
 
 ![Arming mods from the picker](docs/images/arm-picker.png)
+
+## MAGI-2 mods
+
+For **MAGI-2 Full** (and its Q2 / Q1.5 models). A MAGI-2 mod keeps a character's reference pictures and each
+picture's Wan 2.2 VAE latent: MAGI-2 still reads the pictures, but it skips encoding them every generation. The files
+are the same as the ComfyUI [MAGI-2-RefMods](https://github.com/Hearmeman24/MAGI-2-RefMods) pack's, so mods move
+between the two as they are. They live in `loras/refmods_plugin/magi2`.
+
+- **Make one** on the Create page with **MAGI-2**: drop pictures or videos (a video gives pictures at its rate).
+  **Full** keeps each picture as MAGI-2 would read it; **Compressed** shrinks it to a longest side, for fewer tokens
+  and a looser likeness. Only the Wan 2.2 VAE is used, downloaded once if it's missing. An H3 picture mod can be
+  turned into one with **Convert to MAGI-2** in the Library.
+- **Arm them** on the Generator page's **Refmods: MAGI-2** panel (shown for MAGI-2 Full models), or the Arm tab's
+  **MAGI-2** switch: up to 8 mods, each with a **Strength** (1 is the pictures as they are, lower softens them).
+- **In the prompt**, your own reference pictures come first, then each mod's. Write `<name>` (the mod's name) for
+  all of its pictures, or the numbers the Arm page shows (`<Picture N>` or `ref_N`). MAGI-2 takes up to 50 reference
+  pictures in all.
+
+The Cast and packs are for H3 mods only for now.
 
 ## Packs
 
@@ -272,6 +291,10 @@ WanGP. It applies straight away, and the browser remembers it.
   map that inspired the Arm page's reference order (1.2), built here in this plugin's own way.
 - **ComfyUI** ([comfyanonymous/ComfyUI](https://github.com/comfyanonymous/ComfyUI)): the Flux 2 latent-to-RGB factors
   used for the rough previews of older Flux mods.
+- **Hearmeman24** ([MAGI-2-RefMods](https://github.com/Hearmeman24/MAGI-2-RefMods)): the MAGI-2 RefMod idea and
+  file format, and its strength rule, built here in this plugin's own way.
+- **SandAI** (MAGI-2) and **DeepBeepMeep** (WanGP's MAGI-2): the reference
+  picture preparation the MAGI-2 mods use, so a mod's latents match what MAGI-2 makes itself.
 - **malcolmrey** ([ComfyUI-Flux2Klein9Mod](https://github.com/malcolmamal/ComfyUI-Flux2Klein9Mod)): the Flux 2 /
   Klein RefMod file layout used by the Flux mods.
 

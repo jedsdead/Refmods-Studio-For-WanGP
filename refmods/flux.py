@@ -370,6 +370,8 @@ def file_family(path: str) -> Optional[str]:
         from safetensors import safe_open
         with safe_open(path, framework="pt", device="cpu") as f:
             meta = f.metadata() or {}
+            if str(meta.get("format") or "").startswith("magi2-refmod"):   # 2.0: MAGI-2 mods stay where they are
+                return None
             if "refmod_meta" in meta:
                 return "h3"
             if META_KEY in meta:
@@ -395,7 +397,8 @@ def sort_mod_files() -> List[str]:
     h3_root = storage.refmods_dir()
     flux_root = mods_dir()
     top = os.path.dirname(h3_root)
-    keep_out = {os.path.normcase(os.path.abspath(p)) for p in (h3_root, flux_root, os.path.join(top, "decompiled"))}
+    keep_out = {os.path.normcase(os.path.abspath(p)) for p in (h3_root, flux_root, os.path.join(top, "decompiled"),
+                                                             os.path.join(top, "magi2"))}   # 2.0
     moves = []
 
     def plan(folder_root, rel_base, only=None):

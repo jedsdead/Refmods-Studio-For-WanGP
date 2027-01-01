@@ -75,9 +75,10 @@
     <div class="pane cmain">
       <div class="row">
         <div class="seg" id="cFamily" role="group" aria-label="Model">
-          <button data-family="h3" class="on">MiniMax H3</button><button data-family="flux">Flux 2 / 3</button>
+          <button data-family="h3" class="on">MiniMax H3</button><button data-family="flux">Flux 2 / 3</button><button data-family="magi2">MAGI-2</button>
         </div>
         <label class="inline flux-only">Flux model <select id="cFluxModel"></select></label>
+        <span class="muted small magi-only">Made with the Wan 2.2 VAE alone, so no model needs to be loaded (it downloads the VAE once if it's missing).</span>
         <span class="grow"></span>
         <button id="cReset" class="small" title="Clear the sources and put every option back">Start over</button>
       </div>
@@ -104,6 +105,12 @@
           <span class="cap">Quality</span>
           <div class="seg" id="cMode"><button data-mode="encode">Full</button><button data-mode="training" class="on">Compressed</button></div>
           <span class="muted small" id="cModeNote"></span>
+        </div>
+        <div class="opt magi-only">
+          <span class="cap">Quality</span>
+          <div class="seg" id="cMagiMode"><button data-magimode="full" class="on">Full</button><button data-magimode="compressed">Compressed</button></div>
+          <label class="inline magi-size">Longest side <input type="number" id="cMagiSize" class="num" min="128" max="1024" step="16" value="512"> px</label>
+          <span class="muted small">Full keeps each picture as MAGI-2 would read it. Compressed shrinks it, for fewer tokens and a looser likeness.</span>
         </div>
         <div class="opt flux-only">
           <span class="cap">Size per picture</span><select id="cBudget"></select>
@@ -178,7 +185,7 @@
 <!-- ============================================================ Arm -->
 <section class="view" id="view-arm" hidden>
   <div class="armbar">
-    <div class="seg" id="aModel" role="group" aria-label="Which mods"><button class="small" data-model="h3">MiniMax H3</button><button class="small" data-model="flux">Flux</button></div>
+    <div class="seg" id="aModel" role="group" aria-label="Which mods"><button class="small" data-model="h3">MiniMax H3</button><button class="small" data-model="flux">Flux</button><button class="small" data-model="magi2">MAGI-2</button></div>
     <button id="aAdd" class="primary small">+ Arm a mod</button>
     <select id="aPack" class="small" aria-label="Pack"></select>
     <button id="aPackAdd" class="small">Add pack</button>

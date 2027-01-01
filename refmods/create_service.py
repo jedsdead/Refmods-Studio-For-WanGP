@@ -12,7 +12,7 @@ from __future__ import annotations
 import math
 import os
 
-from . import core, flux, storage
+from . import core, flux, storage, magi2
 from . import library_service as lib
 
 FPS = 24
@@ -180,6 +180,37 @@ def _flux_estimate(sources, form):
             "bytes": int(tokens * flux.LATENT_CHANNELS * 2), "warnings": warnings}
 
 
+def _magi2_estimate(sources, form):
+    """2.0: each picture is kept whole (fitted into SandAI's size buckets, padded in 16 px cells) or shrunk to a
+    longest side; a Wan 2.2 latent is 1/16 of the pixels each way."""
+    per_second = max(0.05, float(form.get("pictures_per_second") or 1.0))
+    size = int(form.get("magi_size") or 0) if form.get("magi_mode") == "compressed" else 0
+    pictures, cells = 0, 0
+    for s in sources:
+        if s["kind"] == "image":
+            count = 1
+        elif s["kind"] == "video":
+            count = min(flux.MAX_VIDEO_PICTURES, max(1, math.ceil(float(s.get("seconds") or 0.0) * per_second - 1e-9)))
+        else:
+            continue
+        w, h = int(s.get("width") or 1024), int(s.get("height") or 1024)
+        try:                                       # the size bucket MAGI-2 fits a reference picture into
+            from models.magi2.full.references import _select_bucket
+            w, h = _select_bucket(w, h)
+        except Exception:                                              # noqa: BLE001
+            pass
+        scale = min(1.0, size / max(w, h, 1)) if size else 1.0
+        cells += count * max(1, round(w * scale / 16)) * max(1, round(h * scale / 16))
+        pictures += count
+    warnings = []
+    if any(s["kind"] == "audio" for s in sources):
+        warnings.append("MAGI-2 mods have no sound, so the audio is left out.")
+    if pictures > 50:
+        warnings.append("MAGI-2 takes at most 50 reference pictures in one generation.")
+    return {"pictures": pictures, "references": pictures, "clip_seconds": 0, "tokens": int(cells),
+            "bytes": int(cells * 48 * 4), "warnings": warnings}
+
+
 def _groups(sources, form):
     """[(suffix, sources)]: one group with everything, or one per picture or video
     (an audio file then goes with each, as its soundtrack)."""
@@ -199,14 +230,15 @@ def _groups(sources, form):
 
 def estimate(form, sources):
     form = dict(form or {})
-    family = "flux" if form.get("family") == "flux" else "h3"
+    family = form.get("family") if form.get("family") in ("flux", "magi2") else "h3"
     sources = [dict(s) for s in sources or [] if s.get("kind") in ("image", "video", "audio")]
-    if family == "flux":
+    if family in ("flux", "magi2"):
         sources = [s for s in sources if s["kind"] != "audio"] + [s for s in sources if s["kind"] == "audio"]
     groups = _groups(sources, form)
     mods, total_tokens, total_bytes, warnings = [], 0, 0, []
     for suffix, group in groups:
-        e = _flux_estimate(group, form) if family == "flux" else _h3_estimate(group, form)
+        e = (_flux_estimate(group, form) if family == "flux" else _magi2_estimate(group, form) if family == "magi2"
+             else _h3_estimate(group, form))
         e["name"] = target_name(form.get("name"), suffix)
         mods.append(e)
         total_tokens += e["tokens"]
@@ -218,12 +250,14 @@ def estimate(form, sources):
     if not str(form.get("name") or "").strip():
         blockers.append("Give the mod a name.")
     if not sources:
-        blockers.append("Add a picture, video" + ("" if family == "flux" else " or audio file") + ".")
-    if family == "flux" and sources and not any(s["kind"] != "audio" for s in sources):
-        blockers.append("Flux mods need a picture or video.")
+        blockers.append("Add a picture, video" + ("" if family in ("flux", "magi2") else " or audio file") + ".")
+    if family in ("flux", "magi2") and sources and not any(s["kind"] != "audio" for s in sources):
+        blockers.append(("Flux" if family == "flux" else "MAGI-2") + " mods need a picture or video.")
+    if family == "magi2" and mods and sum(m["pictures"] for m in mods) > 0 and max(m["pictures"] for m in mods) > 50:
+        blockers.append("A MAGI-2 mod holds at most 50 pictures; lower pictures per second or split the videos.")
     if form.get("_blocked"):
         blockers.append(f"Can't create: {form['_blocked']}.")
-    if not form.get("model"):
+    if not form.get("model") and family != "magi2":      # MAGI-2 needs only the Wan 2.2 VAE
         blockers.append("Pick a " + ("Flux" if family == "flux" else "MiniMax H3") + " model.")
     existing = [m["name"] for m in mods if _exists(family, m["name"])]
     if existing and form.get("save", True):
@@ -234,6 +268,8 @@ def estimate(form, sources):
 
 def _exists(family, name):
     try:
+        if family == "magi2":
+            return os.path.isfile(magi2.mod_path(name))
         return os.path.isfile(flux.mod_path(name) if family == "flux" else storage.mod_path(name) + ".safetensors")
     except Exception:                                                  # noqa: BLE001
         return False
@@ -247,6 +283,8 @@ def target_name(name, suffix=""):
 def free_name(family, name):
     if family == "flux":
         return flux.free_name(name)
+    if family == "magi2":
+        return magi2.free_name(name)
     if not _exists("h3", name):
         return name
     return storage.free_mod_name(name, "")
@@ -257,7 +295,7 @@ def free_name(family, name):
 def plan(form, sources):
     """[(family, model, spec)] for each mod to make."""
     form = dict(form or {})
-    family = "flux" if form.get("family") == "flux" else "h3"
+    family = form.get("family") if form.get("family") in ("flux", "magi2") else "h3"
     paths = {}
     for s in sources:
         path = lib.upload_path(s.get("token"))
@@ -280,6 +318,13 @@ def plan(form, sources):
         audio_seconds = float(form.get("audio_seconds") or DEFAULT_AUDIO_SECONDS)
         if audio and _trimmed(audio_source(group)):
             audio_seconds = min(MAX_CLIP_SECONDS, _span(audio_source(group)))
+        if family == "magi2":
+            out.append(("magi2", None, {
+                "name": name, "images": images, "videos": videos, "order": order,
+                "pictures_per_second": float(form.get("pictures_per_second") or 1.0),
+                "size": int(form.get("magi_size") or 0) if form.get("magi_mode") == "compressed" else 0,
+                "concept_type": form.get("concept") or "identity", "description": form.get("description") or ""}))
+            continue
         if family == "flux":
             out.append(("flux", form.get("model"), {
                 "name": name, "images": images, "videos": videos, "order": order,

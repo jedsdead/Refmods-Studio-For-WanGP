@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.0.0] — 2027-01-01
+
+- **MAGI-2 RefMods.** Reference mods for **MAGI-2 Full** (and its Q2 / Q1.5 models): a mod keeps a character's
+  reference pictures and each picture's Wan 2.2 VAE latent, so arming it skips the VAE step. The files are the
+  ComfyUI MAGI-2-RefMods format (`magi2-refmod-1`), so mods made there load here and the other way round.
+- **Create → MAGI-2**: from pictures and videos (a video gives pictures at its rate), **Full** or **Compressed**
+  to a longest side. It needs only the Wan 2.2 VAE, never the MAGI-2 model, and downloads the VAE once if it's missing.
+- **Refmods: MAGI-2 panel** on the Generator page for MAGI-2 Full models, with the Arm page and Classic controls:
+  up to 8 mods, each with a strength (below 1 softens the likeness). The mods' pictures come after your own reference
+  pictures, up to MAGI-2's 50. Write `<name>` in the prompt for all of a mod's pictures, or their numbers
+  (`<Picture N>` or `ref_N`).
+- **Library**: MAGI-2 mods get their own folders, badge, previews (their stored pictures), rename, copy, move and
+  delete, and arming by right-click. An H3 picture mod has **Convert to MAGI-2**. The Arm tab has a **MAGI-2** switch.
+- MAGI-2 mods aren't in the Cast yet, which is still for H3 mods.
+
 ## [1.9.3] — 2026-12-28
 
 - **Section headings follow the official Ref2VA guide**: `subject_definitions:`, `summary:`, `retention_analysis:` and

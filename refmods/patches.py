@@ -1390,8 +1390,9 @@ def install_prepare_inputs_dict_patch(orig_prepare_inputs_dict, get_state_model_
                         existing.pop(SETTING_GENERATE, None)
                         result["custom_settings"] = existing or None
                 else:   # fork.31: Flux 2 / Flux 3 panel
-                    from . import flux
+                    from . import flux, magi2
                     result = flux.fold_stash(state, result, resolved_type, get_base_model_type_fn)
+                    result = magi2.fold_stash(state, result, resolved_type, get_base_model_type_fn)   # 2.0
         except Exception:
             _log("prepare_inputs_dict patch: RefMod injection failed, leaving settings "
                  "untouched for this call:\n" + traceback.format_exc())
@@ -1417,8 +1418,9 @@ def _hidden_setting_ids(model_def) -> set:
     """Our own hidden custom settings declared on this model (H3 and Flux)."""
     ids = {SETTING_GENERATE}
     try:
-        from . import flux
+        from . import flux, magi2
         ids.add(flux.FLUX_SETTING)
+        ids.add(magi2.MAGI_SETTING)   # 2.0
     except Exception:
         pass
     declared = (model_def or {}).get("custom_settings") if isinstance(model_def, dict) else None
@@ -1513,8 +1515,9 @@ def install_get_model_settings_patch(orig_get_model_settings, set_global_fn,
                     settings = dict(settings)
                     settings["custom_settings"] = existing or None
             elif isinstance(settings, dict) and isinstance(state, dict):   # fork.31: Flux
-                from . import flux
+                from . import flux, magi2
                 settings = flux.fold_stash(state, settings, model_type, get_base_model_type_fn)
+                settings = magi2.fold_stash(state, settings, model_type, get_base_model_type_fn)   # 2.0
         except Exception:
             _log("get_model_settings patch: RefMod freshness check failed, leaving settings "
                  "untouched for this call:\n" + traceback.format_exc())
