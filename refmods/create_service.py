@@ -203,12 +203,37 @@ def _magi2_estimate(sources, form):
         cells += count * max(1, round(w * scale / 16)) * max(1, round(h * scale / 16))
         pictures += count
     warnings = []
-    if any(s["kind"] == "audio" for s in sources):
-        warnings.append("MAGI-2 mods have no sound, so the audio is left out.")
     if pictures > 50:
         warnings.append("MAGI-2 takes at most 50 reference pictures in one generation.")
-    return {"pictures": pictures, "references": pictures, "clip_seconds": 0, "tokens": int(cells),
-            "bytes": int(cells * 48 * 4), "warnings": warnings}
+    voice = magi2_voice(sources, form)
+    voice_tokens = 0
+    if voice:
+        seconds = voice[2]
+        if len([s for s in sources if s["kind"] == "audio"]) > 1:
+            warnings.append("Only the first audio file becomes the voice.")
+        if seconds < magi2.VOICE_SECONDS[0] - 0.05:
+            warnings.append(f"The voice is only {seconds:.1f}s; MAGI-2 needs at least {magi2.VOICE_SECONDS[0]:g}s.")
+            form["_blocked"] = "the voice is too short"
+        elif voice[3]:
+            warnings.append(f"Only the first {magi2.VOICE_SECONDS[1]:g}s of the sound is kept; trim it to choose the part.")
+        voice_tokens = int(round(min(seconds, magi2.VOICE_SECONDS[1]) * magi2.AUDIO_RATE))
+    return {"pictures": pictures, "references": pictures + (1 if voice else 0), "clip_seconds": voice[2] if voice else 0,
+            "tokens": int(cells) + voice_tokens, "bytes": int(cells * 48 * 4 + voice_tokens * 64 * 4), "warnings": warnings}
+
+
+def magi2_voice(sources, form):
+    """2.1: (source, start, seconds, longer than MAGI-2 takes) of a MAGI-2 mod's voice: the first audio file, or with
+    "Use the clip's own sound" the first video's sound; its trim picks the part, otherwise up to 30 s from the start."""
+    source = next((s for s in sources if s["kind"] == "audio"), None)
+    if source is None and form.get("use_clip_audio"):
+        source = next((s for s in sources if s["kind"] == "video"), None)
+    if source is None:
+        return None
+    length = float(source.get("seconds") or magi2.VOICE_SECONDS[1])
+    start = float(source.get("start") or 0.0) if _trimmed(source) else 0.0
+    end = float(source.get("end") or length) if _trimmed(source) else length
+    seconds = max(0.0, end - start)
+    return source, start, min(seconds, magi2.VOICE_SECONDS[1]), seconds > magi2.VOICE_SECONDS[1] + 0.05
 
 
 def _groups(sources, form):
@@ -250,9 +275,9 @@ def estimate(form, sources):
     if not str(form.get("name") or "").strip():
         blockers.append("Give the mod a name.")
     if not sources:
-        blockers.append("Add a picture, video" + ("" if family in ("flux", "magi2") else " or audio file") + ".")
-    if family in ("flux", "magi2") and sources and not any(s["kind"] != "audio" for s in sources):
-        blockers.append(("Flux" if family == "flux" else "MAGI-2") + " mods need a picture or video.")
+        blockers.append("Add a picture, video" + ("" if family == "flux" else " or audio file") + ".")
+    if family == "flux" and sources and not any(s["kind"] != "audio" for s in sources):
+        blockers.append("Flux mods need a picture or video.")
     if family == "magi2" and mods and sum(m["pictures"] for m in mods) > 0 and max(m["pictures"] for m in mods) > 50:
         blockers.append("A MAGI-2 mod holds at most 50 pictures; lower pictures per second or split the videos.")
     if form.get("_blocked"):
@@ -319,7 +344,10 @@ def plan(form, sources):
         if audio and _trimmed(audio_source(group)):
             audio_seconds = min(MAX_CLIP_SECONDS, _span(audio_source(group)))
         if family == "magi2":
+            voice = magi2_voice(group, form)
             out.append(("magi2", None, {
+                "voice_path": paths[voice[0]["token"]] if voice else None,
+                "voice_start": voice[1] if voice else 0.0, "voice_seconds": voice[2] if voice else 0.0,
                 "name": name, "images": images, "videos": videos, "order": order,
                 "pictures_per_second": float(form.get("pictures_per_second") or 1.0),
                 "size": int(form.get("magi_size") or 0) if form.get("magi_mode") == "compressed" else 0,

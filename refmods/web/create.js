@@ -115,7 +115,7 @@
         const r = await RS.trim({ src: fileUrl(s.token), kind: s.kind, title: "Trim " + s.name, start: s.start, end: s.end || s.seconds,
                                   duration: s.seconds, min: s.kind === "audio" ? 2 : 0.2,
                                   onFrame: s.kind === "video" ? (blob, t) => useFrame(i, s, blob, t) : null,
-                                  onAudio: S.family === "h3" ? (a, b) => useAudio(s, a, b) : null });
+                                  onAudio: S.family !== "flux" ? (a, b) => useAudio(s, a, b) : null });
         if (r) { s.start = r.start; s.end = r.end; renderSources(); changed(); }
       });
       if (el.querySelector(".tA")) {

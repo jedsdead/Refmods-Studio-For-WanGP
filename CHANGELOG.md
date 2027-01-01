@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.1.0] — 2027-01-01
+
+- **MAGI-2 mods can have a voice.** A mod keeps one voice (2 to 30 seconds) as MAGI-2's audio tokens, so arming it
+  skips the audio encoding the way its pictures skip the VAE. A mod can be pictures and a voice, or a voice alone.
+- **Create → MAGI-2** takes an audio file (its trim picks the part) or, with **Use the clip's own sound**, a
+  video's first 30 seconds. Making a voice needs MAGI-2's audio codec, downloaded once if it's missing.
+- **Convert to MAGI-2** brings an H3 mod's soundtrack across as the voice, and works on H3 audio mods too.
+- **Arming:** voices come after your own audio references, as `<Audio N>`. `<name>` in the prompt names a mod's
+  pictures and its voice. Each mod's voice can be left out (**Its voice** on the Arm page, **Voice** in Classic
+  controls), and the panel shows the seconds used against MAGI-2's 60.
+- The Library plays a mod's voice. The voice is an addition to the ComfyUI MAGI-2-RefMods format, which only reads
+  the pictures.
+
 ## [2.0.0] — 2027-01-01
 
 - **MAGI-2 RefMods.** Reference mods for **MAGI-2 Full** (and its Q2 / Q1.5 models): a mod keeps a character's

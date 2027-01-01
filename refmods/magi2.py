@@ -13,6 +13,11 @@ fades). MAGI-2 numbers references ref_1, ref_2... pictures first; WanGP also tak
 prompt names all of a mod's pictures, as in ComfyUI.
 
 Creating needs only the Wan 2.2 VAE (the file Wan 2.2 5B and MAGI-2 use), never the MAGI-2 model.
+
+2.1, voices: a mod can also keep one voice (2 to 30 s), as MAGI-2's audio codec encodes it (audio.0, [S, 64]) and as
+a small WAV to listen to (sound.0). Those are additions to the ComfyUI format. An armed voice joins the generation's
+audio references after its own, and its stored tokens replace the audio encoding. Making one needs MAGI-2's audio
+codec (ear_vae_44k.pyt and audio_latent_stats.safetensors, downloaded the way WanGP downloads them).
 """
 
 from __future__ import annotations
@@ -22,8 +27,11 @@ import json
 import os
 import re
 import shutil
+import subprocess
+import tempfile
 import threading
 import traceback
+from contextvars import ContextVar
 from typing import List, Optional, Tuple
 
 import numpy as np
@@ -43,6 +51,10 @@ VAE_REPO = "DeepBeepMeep/Wan2.2"
 _HIDDEN_FLAG = "§"                           # never in a video_prompt_type, so WanGP keeps the box hidden
 _PATCH_MARKER = "_magi2_refmod_patched"
 IMAGE_TYPES = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
+AUDIO_RATE = 43.066                          # MAGI-2's audio tokens per second
+VOICE_SECONDS = (2.0, 30.0)                  # MAGI-2's limits for one audio reference
+VOICE_TOTAL = 60.0                           # ... and for all of them together
+CODEC_FOLDER = "MAGI-2-NVFP4"                # where WanGP keeps MAGI-2's audio codec and its latent stats
 
 
 def _log(msg: str) -> None:
@@ -118,10 +130,13 @@ def read_meta(name: str) -> Optional[dict]:
         extra = json.loads(meta.get("studio") or "{}")
     except ValueError:
         pass
+    voice = (header.get("audio.0") or {}).get("shape") or []
+    voice_seconds = round(voice[0] / AUDIO_RATE, 2) if len(voice) == 2 else 0.0
     return {"name": meta.get("name") or name.split("/")[-1], "pictures": count, "tokens": tokens,
             "size": int(meta.get("size") or 0), "description": meta.get("description") or "",
             "concept_type": extra.get("concept_type") or "identity", "sizes": sizes,
-            "converted_from": extra.get("converted_from") or "", "usable": count > 0}
+            "converted_from": extra.get("converted_from") or "", "voice_seconds": voice_seconds,
+            "voice_tokens": voice[0] if len(voice) == 2 else 0, "usable": count > 0 or voice_seconds > 0}
 
 
 def load(name: str) -> Tuple[List[Image.Image], List[torch.Tensor]]:
@@ -131,10 +146,27 @@ def load(name: str) -> Tuple[List[Image.Image], List[torch.Tensor]]:
         meta = f.metadata() or {}
         if meta.get("format") != FORMAT:
             raise ValueError(f"{name} is not a MAGI-2 RefMod")
-        count = int(meta["count"])
+        count = int(meta.get("count") or 0)
         images = [Image.open(io.BytesIO(f.get_tensor(f"image.{i}").numpy().tobytes())).convert("RGB") for i in range(count)]
         latents = [f.get_tensor(f"latent.{i}") for i in range(count)]
     return images, latents
+
+
+def load_voice(name: str) -> Optional[torch.Tensor]:
+    """The mod's voice as MAGI-2's audio tokens [S, 64], or None."""
+    from safetensors import safe_open
+    with safe_open(mod_path(name), "pt") as f:
+        return f.get_tensor("audio.0") if "audio.0" in f.keys() else None
+
+
+def read_sound(name: str) -> Optional[bytes]:
+    """The mod's voice as WAV bytes, to listen to."""
+    from safetensors import safe_open
+    try:
+        with safe_open(mod_path(name), "pt") as f:
+            return f.get_tensor("sound.0").numpy().tobytes() if "sound.0" in f.keys() else None
+    except Exception:
+        return None
 
 
 def read_preview(name: str, index: int = 0) -> Optional[bytes]:
@@ -150,8 +182,10 @@ def read_preview(name: str, index: int = 0) -> Optional[bytes]:
 
 
 def save_mod(name: str, images: List[Image.Image], latents: List[torch.Tensor], size: int = 0,
-             description: str = "", extra: Optional[dict] = None) -> str:
-    """Write a mod in the ComfyUI pack's format (plus a "studio" metadata entry the pack ignores)."""
+             description: str = "", extra: Optional[dict] = None, voice: Optional[torch.Tensor] = None,
+             sound: Optional[bytes] = None) -> str:
+    """Write a mod in the ComfyUI pack's format (plus a "studio" metadata entry, and a voice, which the pack
+    doesn't read)."""
     from safetensors.torch import save_file
     name = _clean_relpath(name)
     tensors = {}
@@ -160,6 +194,10 @@ def save_mod(name: str, images: List[Image.Image], latents: List[torch.Tensor], 
         _limit(image).save(png, "PNG")
         tensors[f"image.{i}"] = torch.frombuffer(bytearray(png.getvalue()), dtype=torch.uint8)
         tensors[f"latent.{i}"] = latent.detach().to("cpu").contiguous()
+    if voice is not None:
+        tensors["audio.0"] = voice.detach().to("cpu", torch.float32).contiguous()
+        if sound:
+            tensors["sound.0"] = torch.frombuffer(bytearray(sound), dtype=torch.uint8)
     meta = {"format": FORMAT, "name": name.split("/")[-1], "count": str(len(images)), "size": str(int(size or 0)),
             "description": description or "", "studio": json.dumps(extra or {})}
     path = mod_path(name)
@@ -373,21 +411,126 @@ def encode_pictures(pictures: List[Image.Image], size: int = 0, status=None) -> 
     return latents
 
 
+_CODEC = {"encoder": None}
+
+
+def _codec_files(status=None) -> Tuple[str, str]:
+    """MAGI-2's audio codec and its latent stats, downloaded the way WanGP downloads them when they're missing."""
+    from shared.utils import files_locator as fl
+    codec = f"{CODEC_FOLDER}/pretrained_weight/ear_vae_44k.pyt"
+    stats = f"{CODEC_FOLDER}/audio_latent_stats.safetensors"
+    wanted = []
+    if not fl.locate_file(codec, error_if_none=False):
+        wanted.append(dict(repoId="earlab/EAR_VAE", sourceFolderList=["pretrained_weight"],
+                           targetFolderList=[CODEC_FOLDER], fileList=[["ear_vae_44k.pyt"]]))
+    if not fl.locate_file(stats, error_if_none=False):
+        wanted.append(dict(repoId="mesmertech/" + CODEC_FOLDER, sourceFolderList=[""], targetFolderList=[CODEC_FOLDER],
+                           fileList=[["audio_latent_stats.safetensors"]]))
+    if wanted:
+        if status:
+            status("Downloading MAGI-2's audio codec…")
+        from shared.utils.download import process_files_def
+        for definition in wanted:
+            process_files_def(**definition)
+    paths = fl.locate_file(codec, error_if_none=False), fl.locate_file(stats, error_if_none=False)
+    if not all(paths):
+        raise FileNotFoundError("MAGI-2's audio codec couldn't be found or downloaded; load a MAGI-2 Full model once")
+    return paths
+
+
+def _voice_encoder(status=None):
+    if _CODEC["encoder"] is None:
+        from models.magi2.full.audio import load_codec
+        if status:
+            status("Loading MAGI-2's audio encoder…")
+        encoder, _decoder = load_codec(*_codec_files(status))
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+        _CODEC["encoder"] = encoder.to(device)
+    return _CODEC["encoder"]
+
+
+def release_voice_encoder():
+    _CODEC["encoder"] = None
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+
+def _ffmpeg() -> str:
+    try:
+        from models.magi2.full.references import FFMPEG
+        return FFMPEG
+    except Exception:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+
+
+def cut_voice(path: str, start: float = 0.0, seconds: float = 0.0) -> Tuple[str, float]:
+    """The part of a sound (or a video's sound) to keep, as a temporary WAV, and its length.
+    Raises when it's outside MAGI-2's 2 to 30 seconds."""
+    seconds = float(seconds or VOICE_SECONDS[1])
+    seconds = min(seconds, VOICE_SECONDS[1])
+    handle, out = tempfile.mkstemp(suffix=".wav", prefix="refmods_voice_")
+    os.close(handle)
+    command = [_ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{max(0.0, float(start or 0)):.3f}",
+               "-t", f"{seconds:.3f}", "-i", str(path), "-map", "0:a:0", "-vn", "-ac", "2", "-ar", "44100",
+               "-acodec", "pcm_s16le", out]
+    result = subprocess.run(command, capture_output=True)
+    if result.returncode != 0 or not os.path.getsize(out):
+        os.remove(out)
+        raise ValueError(f"{os.path.basename(str(path))} has no sound to use")
+    length = (os.path.getsize(out) - 44) / (44100 * 4)
+    if length < VOICE_SECONDS[0] - 0.05:
+        os.remove(out)
+        raise ValueError(f"a MAGI-2 voice needs at least {VOICE_SECONDS[0]:g} seconds; this one is {length:.1f}s")
+    return out, length
+
+
+def _listen_copy(path: str) -> bytes:
+    """A small WAV (mono, 22 kHz) of the voice, for the Library to play."""
+    result = subprocess.run([_ffmpeg(), "-hide_banner", "-loglevel", "error", "-i", str(path), "-ac", "1",
+                             "-ar", "22050", "-acodec", "pcm_s16le", "-f", "wav", "pipe:1"], capture_output=True)
+    return result.stdout if result.returncode == 0 else b""
+
+
+def encode_voice(path: str, status=None) -> torch.Tensor:
+    """A cut voice (cut_voice) as MAGI-2's audio tokens [S, 64], the way MAGI-2 encodes an audio reference."""
+    from models.magi2.full.references import load_reference_audio
+    waveform = torch.from_numpy(load_reference_audio(path))
+    encoder = _voice_encoder(status)
+    if status:
+        status("MAGI-2 RefMod: encoding the voice")
+    with torch.inference_mode():
+        device = next(encoder.parameters()).device
+        return encoder(waveform.to(device)).float().cpu().clone()
+
+
 def create(name: str, pictures: List[Image.Image], size: int = 0, description: str = "", concept: str = "identity",
-           converted_from: str = "", status=None) -> str:
-    """A new MAGI-2 mod from pictures (at most 50). size = longest side for a compressed mod, 0 = full."""
+           converted_from: str = "", status=None, voice: Optional[Tuple[str, float, float]] = None) -> str:
+    """A new MAGI-2 mod from pictures (at most 50) and/or a voice (path, start, seconds). size = longest side for a
+    compressed mod, 0 = full."""
     pictures = [_limit(p) for p in pictures][:MAX_REFERENCE_IMAGES]
-    if not pictures:
-        raise ValueError("give at least one picture")
-    latents = encode_pictures(pictures, size, status)
+    if not pictures and not voice:
+        raise ValueError("give at least one picture or a voice")
+    voice_tokens, sound, seconds = None, None, 0.0
+    if voice:
+        cut, seconds = cut_voice(*voice)
+        try:
+            voice_tokens = encode_voice(cut, status)
+            sound = _listen_copy(cut)
+        finally:
+            release_voice_encoder()
+            os.remove(cut)
+    latents = encode_pictures(pictures, size, status) if pictures else []
     name = free_name(name)
     extra = {"concept_type": concept or "identity"}
     if converted_from:
         extra["converted_from"] = converted_from
-    save_mod(name, pictures, latents, size, description, extra)
+    save_mod(name, pictures, latents, size, description, extra, voice_tokens, sound)
     tokens = sum(z.shape[1] * z.shape[2] * z.shape[3] for z in latents)
     if status:
-        status(f"MAGI-2 RefMod '{name}' finished: {len(pictures)} picture(s), {tokens:,} tokens")
+        made = [f"{len(pictures)} picture(s), {tokens:,} tokens"] if pictures else []
+        made += [f"a {seconds:.1f}s voice"] if voice_tokens is not None else []
+        status(f"MAGI-2 RefMod '{name}' finished: " + " and ".join(made))
     return name
 
 
@@ -406,8 +549,9 @@ def read_selection(custom_settings) -> Optional[dict]:
     return data if isinstance(data, dict) and data.get("rows") else None
 
 
-def selected(selection: dict) -> List[Tuple[str, List[Image.Image], List[torch.Tensor]]]:
-    """(name, pictures, weakened latents) for every armed mod that's on and above strength 0."""
+def selected(selection: dict) -> List[Tuple[str, List[Image.Image], List[torch.Tensor], Optional[torch.Tensor]]]:
+    """(name, pictures, weakened latents, voice tokens or None) for every armed mod that's on and above strength 0.
+    A row's use_audio = False leaves its voice out."""
     out = []
     for row in selection.get("rows") or []:
         name = row.get("mod")
@@ -422,7 +566,15 @@ def selected(selection: dict) -> List[Tuple[str, List[Image.Image], List[torch.T
         except Exception as e:
             _log(f"skipping '{name}': {e}")
             continue
-        out.append((name, images, [weaken(z, min(1.0, strength)) for z in latents]))
+        voice = None
+        if row.get("use_audio", True) is not False:
+            try:
+                voice = load_voice(name)
+            except Exception as e:
+                _log(f"'{name}': its voice couldn't be read ({e})")
+        if not images and voice is None:
+            continue
+        out.append((name, images, [weaken(z, min(1.0, strength)) for z in latents], voice))
     return out
 
 
@@ -430,13 +582,17 @@ def _tag(refs):
     return " and ".join(filter(None, [", ".join(refs[:-1]), refs[-1]])) if refs else ""
 
 
-def name_mods(prompt: str, mods, first: int) -> Tuple[str, List[str]]:
+def name_mods(prompt: str, mods, first: int, first_voice: int = 0) -> Tuple[str, List[str]]:
     """<name> in the prompt becomes the mod's ref numbers ("ref_3 and ref_4"), as the ComfyUI pack does with
-    figure_N. Returns the prompt and the log lines."""
+    figure_N; a voice's number (first_voice on, counted after every picture and video) comes last. Returns the
+    prompt and the log lines."""
     lines = []
-    for name, images, _latents in mods:
+    for name, images, _latents, voice in mods:
         refs = [f"ref_{first + i}" for i in range(len(images))]
         first += len(refs)
+        if voice is not None and first_voice:
+            refs.append(f"ref_{first_voice}")
+            first_voice += 1
         leaf = name.split("/")[-1]
         for alias in dict.fromkeys([name, leaf]):
             prompt = re.sub(rf"<\s*{re.escape(alias)}\s*>", _tag(refs), prompt, flags=re.IGNORECASE)
@@ -445,6 +601,30 @@ def name_mods(prompt: str, mods, first: int) -> Tuple[str, List[str]]:
 
 
 LAST_LABELS = {"text": ""}
+_VOICES: ContextVar = ContextVar("refmods_magi2_voices", default=None)
+
+
+class Voice(str):
+    """An armed mod's voice among a generation's audio references: a str (MAGI-2 keeps paths there) that carries
+    its stored tokens, so the hook can put them in place of the encoding."""
+
+    def __new__(cls, name, tokens):
+        self = super().__new__(cls, f"refmods-voice:{name}")
+        self.tokens, self.seconds = tokens, len(tokens) / AUDIO_RATE
+        return self
+
+
+def _own_media(kwargs, own_images) -> Tuple[int, int]:
+    """(videos, standalone audio references) the generation brings itself, as MAGI-2 will count them."""
+    try:
+        from models.magi2.full.references import reference_inputs
+        orig = getattr(reference_inputs, "__wrapped__", reference_inputs)
+        keys = ("video_prompt_type", "video_guide", "video_guide2", "video_guide3", "audio_prompt_type", "audio_guide",
+                "audio_guide2", "audio_guide3")
+        refs = orig({k: kwargs.get(k) for k in keys}, own_images)
+        return len(refs.videos), list(refs.parents).count(-1)
+    except Exception:
+        return 0, 0
 
 
 def _wrap_model() -> bool:
@@ -461,17 +641,49 @@ def _wrap_model() -> bool:
         _log("this WanGP's MAGI-2 has no _encode_full_references; MAGI-2 RefMods are off")
         return False
 
+    from models.magi2.full import references as magi_refs
+    References = magi_refs.References
+    orig_inputs, orig_validate = magi_refs.reference_inputs, References.validate
+
+    def patched_inputs(settings, images):
+        refs = orig_inputs(settings, images)
+        voices = _VOICES.get()
+        if not voices:
+            return refs
+        from dataclasses import replace
+        return replace(refs, audios=tuple(refs.audios) + tuple(voices), parents=tuple(refs.parents) + (-1,) * len(voices))
+
+    def patched_validate(self):
+        ours = [a for a in self.audios if isinstance(a, Voice)]
+        if not ours:
+            return orig_validate(self)
+        from dataclasses import replace
+        keep = [(a, p) for a, p in zip(self.audios, self.parents) if not isinstance(a, Voice)]
+        orig_validate(replace(self, audios=tuple(a for a, _p in keep), parents=tuple(p for _a, p in keep)))
+        total = sum(v.seconds for v in ours)
+        for path, parent in keep:
+            if parent == -1:
+                total += magi_refs.media_seconds(path) or 0.0
+        if total > VOICE_TOTAL + 0.1 * len(ours):
+            raise ValueError(f"MAGI-2 takes up to {VOICE_TOTAL:g} seconds of audio references; with the armed "
+                             f"voices there are {total:.1f}. Turn a voice off on the MAGI-2 panel.")
+
     def patched_encode(self, refs, *args, **kwargs):
         marks = [getattr(image, "_magi2_refmod", None) for image in (refs.images or ())]
-        if not any(m is not None for m in marks):
+        voices = [a if isinstance(a, Voice) else None for a in (refs.audios or ())]
+        if not any(m is not None for m in marks) and not any(v is not None for v in voices):
             return orig_encode(self, refs, *args, **kwargs)
         from dataclasses import replace
         real = tuple(image for image, mark in zip(refs.images, marks) if mark is None)
-        out = orig_encode(self, replace(refs, images=real), *args, **kwargs)
-        encoded = iter(out.images)
+        real_audio = [(a, p) for a, p, v in zip(refs.audios, refs.parents, voices) if v is None]
+        out = orig_encode(self, replace(refs, images=real, audios=tuple(a for a, _p in real_audio),
+                                        parents=tuple(p for _a, p in real_audio)), *args, **kwargs)
         device = getattr(self, "device", None) or "cuda"
+        encoded = iter(out.images)
         images = tuple(next(encoded) if mark is None else mark.to(device=device, dtype=torch.float32) for mark in marks)
-        return replace(out, images=images)
+        heard = iter(out.audios)
+        audios = tuple(next(heard) if v is None else v.tokens.to(device=device, dtype=torch.float32) for v in voices)
+        return replace(out, images=images, audios=audios, parents=tuple(refs.parents))
 
     def patched_generate(self, *args, **kwargs):
         LAST_LABELS["text"] = ""
@@ -485,8 +697,9 @@ def _wrap_model() -> bool:
             return orig_generate(self, *args, **kwargs)
         video_prompt_type = str(kwargs.get("video_prompt_type") or "")
         own = list(kwargs.get("original_input_ref_images") or kwargs.get("input_ref_images") or []) if "I" in video_prompt_type else []
+        own_videos, own_audio = _own_media(kwargs, own)
         pictures = []
-        for _name, images, latents in mods:
+        for _name, images, latents, _voice in mods:
             for image, latent in zip(images, latents):
                 picture = image.copy()
                 picture._magi2_refmod = latent
@@ -495,24 +708,36 @@ def _wrap_model() -> bool:
         if total > MAX_REFERENCE_IMAGES:
             _log(f"{total} reference pictures with the mods; MAGI-2 takes {MAX_REFERENCE_IMAGES}, so the last are left out")
             pictures = pictures[: max(0, MAX_REFERENCE_IMAGES - len(own))]
-        kwargs["original_input_ref_images"] = own + pictures
-        kwargs["input_ref_images"] = own + pictures
-        if "I" not in video_prompt_type:
-            kwargs["video_prompt_type"] = video_prompt_type + "I"
+        if pictures:
+            kwargs["original_input_ref_images"] = own + pictures
+            kwargs["input_ref_images"] = own + pictures
+            if "I" not in video_prompt_type:
+                kwargs["video_prompt_type"] = video_prompt_type + "I"
+        voices = [Voice(name, voice) for name, _images, _latents, voice in mods if voice is not None]
+        first_voice = len(own) + len(pictures) + own_videos + own_audio + 1
         prompt_key = "input_prompt" if "input_prompt" in kwargs else None
         if prompt_key:
-            kwargs[prompt_key], lines = name_mods(str(kwargs[prompt_key] or ""), mods, len(own) + 1)
+            kwargs[prompt_key], lines = name_mods(str(kwargs[prompt_key] or ""), mods, len(own) + 1, first_voice)
         else:
-            _prompt, lines = name_mods("", mods, len(own) + 1)
+            _prompt, lines = name_mods("", mods, len(own) + 1, first_voice)
         LAST_LABELS["text"] = "; ".join(lines)
-        _log(f"injecting {len(mods)} mod(s), {len(pictures)} picture(s) after {len(own)} of the generation's own: "
-             + LAST_LABELS["text"])
-        return orig_generate(self, *args, **kwargs)
+        _log(f"injecting {len(mods)} mod(s), {len(pictures)} picture(s) after {len(own)} of the generation's own"
+             + (f" and {len(voices)} voice(s) after {own_audio} audio reference(s) of its own" if voices else "")
+             + ": " + LAST_LABELS["text"])
+        token = _VOICES.set(voices)
+        try:
+            return orig_generate(self, *args, **kwargs)
+        finally:
+            _VOICES.reset(token)
 
     patched_generate.__wrapped__ = orig_generate
     patched_encode.__wrapped__ = orig_encode
+    patched_inputs.__wrapped__ = orig_inputs
+    patched_validate.__wrapped__ = orig_validate
     Model.generate = patched_generate
     Model._encode_full_references = patched_encode
+    magi_refs.reference_inputs = patched_inputs   # generate imports it at each call, so it gets this one
+    References.validate = patched_validate
     setattr(Model, _PATCH_MARKER, True)
     return True
 

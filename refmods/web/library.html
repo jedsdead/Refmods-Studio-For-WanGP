@@ -78,13 +78,13 @@
           <button data-family="h3" class="on">MiniMax H3</button><button data-family="flux">Flux 2 / 3</button><button data-family="magi2">MAGI-2</button>
         </div>
         <label class="inline flux-only">Flux model <select id="cFluxModel"></select></label>
-        <span class="muted small magi-only">Made with the Wan 2.2 VAE alone, so no model needs to be loaded (it downloads the VAE once if it's missing).</span>
+        <span class="muted small magi-only">Made without loading a model: pictures need the Wan 2.2 VAE, a voice MAGI-2's audio codec (each downloads once if missing).</span>
         <span class="grow"></span>
         <button id="cReset" class="small" title="Clear the sources and put every option back">Start over</button>
       </div>
 
       <div class="drop" id="cDrop" tabindex="0">
-        <b>Drop pictures, videos<span class="h3-only"> or an audio file</span> here</b>
+        <b>Drop pictures, videos<span class="h3magi"> or an audio file</span> here</b>
         <span class="muted small">or <button id="cPick" class="small">choose files</button> · drag the cards to change their order</span>
         <input type="file" id="cFiles" multiple accept="image/*,video/*,audio/*" hidden>
       </div>
@@ -120,10 +120,11 @@
           <label class="inline h3-only"><input type="checkbox" id="cAsPictures"> Turn videos into pictures</label>
           <label class="inline pps">Pictures per second <input type="number" id="cPps" class="num" min="0.25" max="12" step="0.25" value="1"></label>
         </div>
-        <div class="opt h3-only audio-opt">
-          <label class="inline" title="How much of the sound to keep. A trimmed audio file keeps its trim instead.">Audio length <input type="number" id="cAudioSecs" class="num" min="2" max="15" step="0.5" value="4"> s</label>
+        <div class="opt h3magi audio-opt">
+          <span class="muted small magi-only">MAGI-2: the first audio file becomes the mod's voice, 2 to 30 s (trim it to choose the part). Or tick Use the clip's own sound for a video's first 30 s.</span>
+          <label class="inline h3-only" title="How much of the sound to keep. A trimmed audio file keeps its trim instead.">Audio length <input type="number" id="cAudioSecs" class="num" min="2" max="15" step="0.5" value="4"> s</label>
           <label class="inline clip-audio"><input type="checkbox" id="cClipAudio"> Use the clip's own sound</label>
-          <label class="inline"><input type="checkbox" id="cCleanAudio"> Remove music and noise</label>
+          <label class="inline h3-only"><input type="checkbox" id="cCleanAudio"> Remove music and noise</label>
         </div>
       </div>
 

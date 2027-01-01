@@ -172,13 +172,18 @@ def _magi2_item(name):
     path = magi2.mod_path(name)
     folder, leaf = (name.rpartition("/")[0], name.rpartition("/")[2])
     pictures = int(meta.get("pictures") or 0)
+    voice = float(meta.get("voice_seconds") or 0.0)
+    length = [f"{pictures} picture{'s' if pictures != 1 else ''}"] if pictures else []
+    length += [f"{voice:.1f}s voice"] if voice else []
     return {
         "id": make_id("magi2", name), "model": "magi2", "name": name, "folder": folder, "leaf": leaf,
-        "kind": "image", "mode": f"compressed to {meta['size']} px" if meta.get("size") else "full",
-        "tokens": int(meta.get("tokens") or 0), "length": f"{pictures} picture{'s' if pictures != 1 else ''}",
+        "kind": "image" if pictures else "audio",
+        "mode": f"compressed to {meta['size']} px" if meta.get("size") else "full",
+        "tokens": int(meta.get("tokens") or 0) + int(meta.get("voice_tokens") or 0),
+        "length": " + ".join(length) or "empty", "voice_seconds": voice,
         "size_mb": round(os.path.getsize(path) / (1024 * 1024), 2), "mtime": os.path.getmtime(path),
         "concept": meta.get("concept_type") or "identity", "description": meta.get("description") or "",
-        "has_audio": False, "frames": pictures, "packs": [], "custom_preview": os.path.isfile(preview_file("magi2", name)),
+        "has_audio": voice > 0, "frames": pictures, "packs": [], "custom_preview": os.path.isfile(preview_file("magi2", name)),
         "usable": bool(meta.get("usable", True)), "thumb": pictures > 0, "cast": None, "defaults": None,
     }
 
@@ -223,9 +228,13 @@ def details(mod_id):
         item = _magi2_item(name)
         sizes = meta.get("sizes") or []
         facts = [("Model", "MAGI-2 Full"), ("Pictures", str(meta.get("pictures", "?"))),
-                 ("Tokens", f"{int(meta.get('tokens') or 0):,}"),
-                 ("Mode", f"compressed, longest side {meta['size']} px" if meta.get("size") else "full reference"),
-                 ("Size", f"{item['size_mb']} MB")]
+                 ("Tokens", f"{int(meta.get('tokens') or 0):,}")]
+        if meta.get("pictures"):
+            facts.append(("Mode", f"compressed, longest side {meta['size']} px" if meta.get("size") else "full reference"))
+        if meta.get("voice_seconds"):
+            facts.append(("Voice", f"{meta['voice_seconds']:.1f}s, {int(meta.get('voice_tokens') or 0):,} audio tokens "
+                                   "(only Refmods Studio reads it, not ComfyUI)"))
+        facts.append(("Size", f"{item['size_mb']} MB"))
         if sizes:
             facts.append(("Picture sizes", ", ".join(f"{w}x{h}" for w, h in sizes[:6]) + (" …" if len(sizes) > 6 else "")))
         if meta.get("converted_from"):
@@ -383,6 +392,12 @@ def thumb(mod_id, big=False):
             _thumbs.clear()
         _thumbs[key] = data
     return data
+
+
+def voice(mod_id):
+    """2.1: a MAGI-2 mod's voice as WAV bytes."""
+    model, name = split_id(mod_id)
+    return magi2.read_sound(name) if model == "magi2" else None
 
 
 def frame(mod_id, index):
@@ -992,7 +1007,7 @@ class Jobs:
         from . import create_service, flux_ui
         made, failed = [], []
         for family, model, spec in create_service.plan(payload.get("form") or {}, payload.get("sources") or []):
-            if family == "magi2":   # 2.0: only the Wan 2.2 VAE, no WanGP task
+            if family == "magi2":   # 2.0: only the Wan 2.2 VAE (2.1: and MAGI-2's audio codec), no WanGP task
                 try:
                     made.append("magi2:" + self._magi2_create(record, spec))
                 except Exception as exc:                          # noqa: BLE001
@@ -1029,7 +1044,8 @@ class Jobs:
             raise RuntimeError(record["message"] or "nothing was made; see the console")
 
     def _magi2_create(self, record, spec):
-        """2.0: a MAGI-2 mod from the Create page's pictures and videos (a video gives pictures at its rate)."""
+        """2.0: a MAGI-2 mod from the Create page's pictures and videos (a video gives pictures at its rate);
+        2.1: and a voice, from an audio file or a video's own sound."""
         from .order_ui import apply_order
         images = [p for p in spec.get("images") or [] if p and os.path.isfile(p)]
         videos = [p for p in spec.get("videos") or [] if p and os.path.isfile(p)]
@@ -1041,35 +1057,56 @@ class Jobs:
             else:
                 pictures += flux._video_pictures(path, spec.get("pictures_per_second") or 1.0,
                                                  lambda message: self._say(record, message))
+        voice = None
+        if spec.get("voice_path"):
+            voice = (spec["voice_path"], float(spec.get("voice_start") or 0.0), float(spec.get("voice_seconds") or 0.0))
         return magi2.create(spec["name"], pictures, int(spec.get("size") or 0), spec.get("description") or "",
-                            spec.get("concept_type") or "identity", status=lambda message: self._say(record, message))
+                            spec.get("concept_type") or "identity", status=lambda message: self._say(record, message),
+                            voice=voice)
 
     def _to_magi2(self, record, model_type, names, payload):
         """2.0, Convert to MAGI-2: an H3 mod's pictures (its stored encoder frames, or decoded with the H3 model when
-        it has none) encoded with the Wan 2.2 VAE. The H3 mod stays."""
+        it has none) encoded with the Wan 2.2 VAE. 2.1: its soundtrack, or an audio mod's sound, comes too, decoded
+        with the H3 model and encoded with MAGI-2's audio codec (the first 30 seconds). The H3 mod stays."""
         size = int(payload.get("size") or 0)
+        with_voice = payload.get("voice", True) is not False
         for name in names:
             meta = storage.read_refmod_meta(storage.mod_path(name)) or {}
             item = _h3_item(name, {}) or {}
+            visual, sound = item.get("kind") != "audio", with_voice and bool(item.get("has_audio") or item.get("kind") == "audio")
             pictures = []
-            for i in range(int(item.get("frames") or 0)):
+            for i in range(int(item.get("frames") or 0) if visual else 0):
                 raw = _enc_jpeg(name, i)
                 if raw:
                     pictures.append(Image.open(io.BytesIO(raw)).convert("RGB"))
-            if not pictures:
+            decoded = None
+            if (visual and not pictures) or sound:
                 if not model_type:
-                    self._say(record, f"'{name}' has no stored pictures: pick a MiniMax H3 model to decode it")
+                    self._say(record, f"'{name}': pick a MiniMax H3 model to decode it")
                     continue
                 self._task(record, model_type, {"op": "decompile", "name": name})
-                for path in storage.list_decompiled(name)[0]:
+                decoded = storage.list_decompiled(name)
+            if visual and not pictures:
+                for path in decoded[0]:
                     with Image.open(path) as picture:
                         pictures.append(picture.convert("RGB"))
-            if not pictures:
+            voice = (decoded[2][0], 0.0, 0.0) if sound and decoded and decoded[2] else None
+            if sound and not voice:
+                self._say(record, f"'{name}': could not decode its sound, so it's converted without a voice")
+            if not pictures and not voice:
                 self._say(record, f"'{name}': could not get its pictures")
                 continue
-            target = magi2.create(name, pictures, size, meta.get("description") or "",
-                                  meta.get("concept_type") or "identity", converted_from=name,
-                                  status=lambda message: self._say(record, message))
+            try:
+                target = magi2.create(name, pictures, size, meta.get("description") or "",
+                                      meta.get("concept_type") or "identity", converted_from=name,
+                                      status=lambda message: self._say(record, message), voice=voice)
+            except ValueError as exc:
+                if not (voice and pictures):
+                    raise
+                self._say(record, f"'{name}': its sound can't be a voice ({exc}), so it's converted without one")
+                target = magi2.create(name, pictures, size, meta.get("description") or "",
+                                      meta.get("concept_type") or "identity", converted_from=name,
+                                      status=lambda message: self._say(record, message))
             self._say(record, f"'{name}' -> MAGI-2/{target}")
 
     def _convert(self, record, model_type, names, payload):

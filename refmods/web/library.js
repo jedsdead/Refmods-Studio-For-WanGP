@@ -338,11 +338,17 @@
           <select id="fxLayout">${RS.session.layouts.map(([l, v]) => `<option value="${esc(v)}"${v === RS.session.layout_default ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
         <div class="row"><button data-job="convert" class="primary">Convert</button></div>`);
     }
-    if (h3 && it.kind === "image") {   // 2.0
+    if (it.model === "magi2" && it.has_audio) {   // 2.1
+      html += sec("magivoice", "Voice", `${(+it.voice_seconds || 0).toFixed(1)}s`, `
+        <p class="explain">Sent with the mod's pictures as one of MAGI-2's audio references, after your own. Untick it per mod on the Arm page or the panel.</p>
+        <audio controls preload="none" src="api/voice?id=${enc(it.id)}&v=${Math.round(it.mtime)}"></audio>`);
+    }
+    if (h3 && (it.kind === "image" || it.kind === "audio")) {   // 2.0; 2.1: with the sound as a voice
       html += sec("magi2", "Convert to MAGI-2", "", `
-        <p class="explain">Makes a MAGI-2 mod from this mod's pictures (its stored encoder frames, or decoded with the H3 model). The H3 mod stays.</p>
-        <div class="row"><label class="inline">Longest side <input id="mgSize" type="number" class="num" min="0" max="1024" step="16" value="0"> px</label>
-          <span class="muted small">0 keeps full size</span></div>
+        <p class="explain">Makes a MAGI-2 mod from this mod's ${it.kind === "audio" ? "sound, as a voice" : "pictures (its stored encoder frames, or decoded with the H3 model)"}. ${it.has_audio && it.kind !== "audio" ? "Its soundtrack can come too, as the mod's voice. " : ""}Sound is decoded with the H3 model and needs MAGI-2's audio codec. The H3 mod stays.</p>
+        ${it.kind === "audio" ? "" : `<div class="row"><label class="inline">Longest side <input id="mgSize" type="number" class="num" min="0" max="1024" step="16" value="0"> px</label>
+          <span class="muted small">0 keeps full size</span></div>`}
+        ${it.has_audio && it.kind !== "audio" ? `<label class="inline"><input type="checkbox" id="mgVoice" checked> Bring its soundtrack as the voice</label>` : ""}
         <div class="row"><button data-job="to_magi2" class="primary">${busy("to_magi2") ? "Converting…" : "Convert"}</button></div>`);
     }
     box.innerHTML = html;
@@ -372,7 +378,7 @@
       if (b.dataset.refresh) extra.refresh = true;
       if (op === "clean_audio") extra.as_copy = $("cleanCopy") ? $("cleanCopy").checked : true;
       if (op === "strength") extra.strengths = [...box.querySelectorAll(".stv")].map((x) => +x.value).filter((v) => v > 0);
-      if (op === "to_magi2") extra.size = +($("mgSize") || {}).value || 0;
+      if (op === "to_magi2") { extra.size = +($("mgSize") || {}).value || 0; extra.voice = $("mgVoice") ? $("mgVoice").checked : true; }
       if (op === "convert") Object.assign(extra, { flux_model: $("fxModel").value, budget: +$("fxBudget").value, layout: $("fxLayout").value });
       RS.job(op, Object.assign({ ids: [it.id] }, extra)).then(() => renderDetail());
     }));

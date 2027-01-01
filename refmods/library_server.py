@@ -84,6 +84,16 @@ def create_app(plugin, model_lists):
             return Response(status_code=404)
         return Response(data, media_type="image/jpeg", headers={"Cache-Control": "max-age=60"})
 
+    @app.get("/api/voice")   # 2.1: a MAGI-2 mod's voice
+    def voice(id: str, v: str = ""):
+        try:
+            data = lib.voice(id)
+        except Exception:                                             # noqa: BLE001
+            data = None
+        if not data:
+            return Response(status_code=404)
+        return Response(data, media_type="audio/wav", headers={"Cache-Control": "max-age=60"})
+
     @app.get("/api/frame")
     def frame(id: str, i: int):
         try:

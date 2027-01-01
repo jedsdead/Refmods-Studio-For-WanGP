@@ -138,7 +138,12 @@
     const [e] = at.list.splice(at.i, 1);
     at.list.splice(Math.max(0, Math.min(index, at.list.length)), 0, e);
     pin(at.g);
-    if (flux()) S.rows.sort((a, b) => at.list.findIndex((e) => e.mod === a.mod) - at.list.findIndex((e) => e.mod === b.mod));
+    if (flux()) {   // 2.1: only the rows in that list change places (a MAGI-2 voice list leaves mods without one alone)
+      const pos = (r) => at.list.findIndex((e) => e.mod === r.mod);
+      const slots = S.rows.map((r, k) => (pos(r) >= 0 ? k : -1)).filter((k) => k >= 0);
+      const moved = slots.map((k) => S.rows[k]).sort((a, b) => pos(a) - pos(b));
+      slots.forEach((k, j) => { S.rows[k] = moved[j]; });
+    }
     return true;
   }
   // 1.6.8: how many labels of a kind the Generator form's own references take (they come first), and how far
@@ -193,12 +198,14 @@
   // ---------------------------------------------------------------- rendering
   function fluxCard(row, i) {
     const it = S.byName[row.mod];
+    const voice = S.model === "magi2" && it && it.has_audio, sent = row.use_audio !== false;   // 2.1
     const sub = it ? [mlabel(), it.length, it.tokens ? it.tokens.toLocaleString() + " tokens" : ""].filter(Boolean).join(" · ") : `not in your ${mlabel()} mods folder`;
     const chips = labelsFor(row.mod).map(([t]) => `<span class="lchip">${esc(t)}</span>`).join("");
     return `<div class="acard" data-i="${i}" draggable="true" title="Drag onto another card to swap their places. Right-click for more.">
       <div class="top">${thumb(it) ? `<img class="thumb" src="${thumb(it)}" alt="">` : `<span class="thumb"></span>`}
         <div style="flex:1;min-width:0"><div class="nm" title="${esc(row.mod)}">${esc(row.mod.split("/").pop())}</div><div class="sub">${esc(sub)}</div></div></div>
-      <div class="dial"><span>Strength</span><input type="range" min="0" max="${MODELS[S.model].max || 2}" step="0.05" value="${row.strength}" data-k="strength" aria-label="Strength"><b>${Number(row.strength).toFixed(2)}</b></div>
+      ${it && it.kind === "audio" ? "" : `<div class="dial"><span>Strength</span><input type="range" min="0" max="${MODELS[S.model].max || 2}" step="0.05" value="${row.strength}" data-k="strength" aria-label="Strength"><b>${Number(row.strength).toFixed(2)}</b></div>`}
+      ${voice ? `<div class="asnd"><span title="The voice saved with this mod">♪ Its voice</span><select data-k="use_audio" aria-label="Its voice"><option value="1"${sent ? " selected" : ""}>sent</option><option value="0"${sent ? "" : " selected"}>left out</option></select></div>` : ""}
       <div class="chips">${chips}<span class="grow"></span><button class="small" data-k="remove">Remove</button></div>
     </div>`;
   }
@@ -352,7 +359,7 @@
   }
   function refRows(labels) {
     return labels.length ? labels.map((l) => { const base = l.mod.replace(SOUND, ""), it = S.byName[base];
-      return `<div class="aref" draggable="true" data-mod="${esc(base)}" data-st="${SOUND.test(l.mod) ? 1 : ""}" data-word="${esc(l.word)}" title="Drag to change the order">${thumb(it) ? `<img src="${thumb(it)}" alt="">` : `<span class="ph"></span>`}<div><span class="lchip${l.word === "Audio" ? " au" : ""}">${esc(spanOf(l))}</span> ${esc(l.mod.split("/").pop())}</div></div>`; }).join("")
+      return `<div class="aref" draggable="true" data-mod="${esc(base)}" data-st="${SOUND.test(l.mod) ? 1 : ""}" data-word="${esc(l.word)}" title="Drag to change the order">${thumb(it) ? `<img src="${thumb(it)}" alt="">` : `<span class="ph"></span>`}<div><span class="lchip${l.word === "Audio" ? " au" : ""}">${esc(spanOf(l))}</span> ${esc(l.mod.split("/").pop().replace(SOUND, S.model === "magi2" ? " (voice)" : " (soundtrack)"))}</div></div>`; }).join("")
       : `<span class="small muted">Nothing armed.</span>`;
   }
   function renderFluxSide() {
@@ -360,10 +367,10 @@
     if (S.model === "magi2") {
       $("aSide").innerHTML = `
       <div class="sidebox"><div class="row"><span class="cap">Reference order</span><span class="grow"></span><button class="small" data-act="copy">Copy</button></div>
-        <span class="small muted">MAGI-2 numbers every reference picture: your own come first, then each mod's. Write <b>&lt;name&gt;</b> in the prompt for all of a mod's pictures, or the numbers shown (ref_N works too).</span>
+        <span class="small muted">Your own references come first, then each mod's pictures, and its voice after your own audio. Write <b>&lt;name&gt;</b> in the prompt for all of a mod's pictures and its voice, or the labels shown (MAGI-2's ref_N works too).</span>
         ${refRows(m.labels || [])}</div>
       <div class="sidebox"><span class="cap">Size</span>
-        <span class="small">${c.images || 0} of 50 reference pictures · ${(c.tokens || 0).toLocaleString()} tokens</span>
+        <span class="small">${c.images || 0} of 50 reference pictures${c.voices ? ` · ${c.voices} voice${c.voices === 1 ? "" : "s"}, ${c.voice_seconds}s of MAGI-2's 60` : ""} · ${(c.tokens || 0).toLocaleString()} tokens</span>
         <span class="small muted">Strength below 1 softens a mod's pictures, for a looser likeness.</span></div>`;
       return;
     }

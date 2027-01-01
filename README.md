@@ -117,13 +117,18 @@ between the two as they are. They live in `loras/refmods_plugin/magi2`.
 
 - **Make one** on the Create page with **MAGI-2**: drop pictures or videos (a video gives pictures at its rate).
   **Full** keeps each picture as MAGI-2 would read it; **Compressed** shrinks it to a longest side, for fewer tokens
-  and a looser likeness. Only the Wan 2.2 VAE is used, downloaded once if it's missing. An H3 picture mod can be
-  turned into one with **Convert to MAGI-2** in the Library.
+  and a looser likeness. Only the Wan 2.2 VAE is used, downloaded once if it's missing. An H3 picture or audio mod
+  can be turned into one with **Convert to MAGI-2** in the Library, its soundtrack becoming the voice.
+- **A voice** (2.1): add an audio file (trim it to pick 2 to 30 seconds), or tick **Use the clip's own sound** for a
+  video's first 30 seconds. It's kept as MAGI-2's audio tokens, so it isn't encoded again. A mod can be a voice
+  alone. Making one needs MAGI-2's audio codec, downloaded once if it's missing. The voice is an addition of this
+  plugin: the ComfyUI pack still reads the mod's pictures, not its voice.
 - **Arm them** on the Generator page's **Refmods: MAGI-2** panel (shown for MAGI-2 Full models), or the Arm tab's
   **MAGI-2** switch: up to 8 mods, each with a **Strength** (1 is the pictures as they are, lower softens them).
-- **In the prompt**, your own reference pictures come first, then each mod's. Write `<name>` (the mod's name) for
-  all of its pictures, or the numbers the Arm page shows (`<Picture N>` or `ref_N`). MAGI-2 takes up to 50 reference
-  pictures in all.
+- **In the prompt**, your own reference pictures come first, then each mod's; voices come after your own audio
+  references. Write `<name>` (the mod's name) for all of its pictures and its voice, or the labels the Arm page shows
+  (`<Picture N>`, `<Audio N>` or MAGI-2's `ref_N`). MAGI-2 takes up to 50 reference pictures and 60 seconds of audio
+  references in all. **Its voice** on the Arm page (**Voice** in Classic controls) leaves a mod's voice out.
 
 The Cast and packs are for H3 mods only for now.
 
