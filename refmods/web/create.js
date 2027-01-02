@@ -11,7 +11,7 @@
   function form() {
     const num = (id) => +$(id).value;
     return {
-      family: S.family, model: S.family === "flux" ? $("cFluxModel").value : S.family === "magi2" ? "" : RS.model(),
+      family: S.family, model: S.family === "flux" ? $("cFluxModel").value : S.family === "magi2" ? "magi2" : RS.model(),   // 2.1.1: MAGI-2 needs no model, but the job needs a name
       magi_mode: S.magimode, magi_size: num("cMagiSize"),
       name: $("cName").value.trim(), concept: $("cConcept").value, description: $("cDesc").value.trim(),
       split: S.split, mode: S.mode, budget: num("cBudget"), layout: $("cLayout").value,

@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.1.1] — 2027-01-02
+
+- **Create → MAGI-2** no longer asks for a MiniMax H3 model at the top before it starts. MAGI-2 mods need no model.
+
 ## [2.1.0] — 2027-01-01
 
 - **MAGI-2 mods can have a voice.** A mod keeps one voice (2 to 30 seconds) as MAGI-2's audio tokens, so arming it
